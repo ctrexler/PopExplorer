@@ -2,7 +2,7 @@
 
 A fast, mobile-friendly web app for browsing the histories of the **Oscars**, **The Game Awards**, and the **Primetime Emmys**—all in one place, with a home screen and a quick switcher right next to the title.
 
-Live at: https://ctrexler.github.io/Oscar-Explorer/
+Live at: https://ctrexler.github.io/PopExplorer/
 
 ## What’s Inside
 
