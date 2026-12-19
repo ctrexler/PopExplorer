@@ -1,4 +1,4 @@
-const CACHE_NAME = "pop-explorer-v2";
+const CACHE_NAME = "pop-explorer-v3";
 const APP_SHELL = [
   "./",
   "./index.html",

@@ -1,4 +1,4 @@
-import { createTriviaController } from "./trivia.js?v=20261219s";
+import { createTriviaController } from "./trivia.js?v=20261219t";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -1735,6 +1735,11 @@ function pushNavHistory() {
     scrollY: window.scrollY,
   });
   updateBackButton();
+  try {
+    window.history.pushState({ popExplorer: true, kind: "nav" }, "");
+  } catch {
+    // Ignore history errors in restricted contexts
+  }
   if (els.searchInput) {
     if (isGameMode()) {
       els.searchInput.placeholder = "Search game, studio, or person…";
@@ -2696,7 +2701,7 @@ document.querySelectorAll(".year-step-btn").forEach((btn) => {
 async function ensureGameAwardsLoaded() {
   if (gameAwardsDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./game-awards-data.json?v=20261219s");
+  const res = await fetch("./game-awards-data.json?v=20261219t");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2750,7 +2755,7 @@ async function ensureGameAwardsLoaded() {
 async function ensureEmmysLoaded() {
   if (emmysDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./emmys-data.json?v=20261219s");
+  const res = await fetch("./emmys-data.json?v=20261219t");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2792,7 +2797,7 @@ async function ensureEmmysLoaded() {
   emmysDataset = { ceremonies, postersMap, creditsMap, photosMap };
 }
 
-async function switchShow(showName) {
+async function switchShow(showName, { fromPopstate = false } = {}) {
   closeBrandSwitchMenu();
   if (inTriviaMode) setTriviaMode(false);
   if (state.show === showName) return;
@@ -2836,6 +2841,13 @@ async function switchShow(showName) {
   state.expandedId = null;
   updateBrandSwitchUI();
   applyActiveDatasetCeremonies();
+  if (!fromPopstate) {
+    try {
+      window.history.pushState({ popExplorer: true, kind: "show", show: showName }, "");
+    } catch {
+      // Ignore history errors
+    }
+  }
   await resetToDefault();
 }
 
@@ -2944,9 +2956,35 @@ if (els.menuInstallBtn) {
   });
 }
 
+window.addEventListener("popstate", () => {
+  if (els.posterLightbox && !els.posterLightbox.hidden) {
+    closePosterLightbox();
+    return;
+  }
+  if (els.aboutDialog && els.aboutDialog.open) {
+    els.aboutDialog.close();
+    return;
+  }
+  if (!state.filtersCollapsed) {
+    setFiltersCollapsed(true);
+    return;
+  }
+  if (inTriviaMode) {
+    setTriviaMode(false);
+    return;
+  }
+  if (navHistory.length > 0) {
+    goBack();
+    return;
+  }
+  if (!isHomeMode()) {
+    switchShow("home", { fromPopstate: true });
+  }
+});
+
 updateInstallMenuVisibility();
 
-fetch("./category-descriptions.json?v=20261219s")
+fetch("./category-descriptions.json?v=20261219t")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {
