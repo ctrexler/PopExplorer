@@ -4,26 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0b10" />
-  <meta name="description" content="Discover Oscar winners, nominees, and more in a fast, fun interface!" />
+  <meta name="description" content="Explore the Oscars, The Game Awards, and the Emmys in one fast, fun app!" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Oscar Explorer" />
-  <meta property="og:description" content="Discover Oscar winners, nominees, and more in a fast, fun interface!" />
+  <meta property="og:title" content="Pop Explorer" />
+  <meta property="og:description" content="Explore the Oscars, The Game Awards, and the Emmys in one fast, fun app!" />
   <meta property="og:url" content="https://ctrexler.github.io/Oscar-Explorer/" />
   <meta property="og:image" content="https://ctrexler.github.io/Oscar-Explorer/icon-512.png" />
   <meta property="og:image:width" content="512" />
   <meta property="og:image:height" content="512" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Oscar Explorer" />
-  <meta name="twitter:description" content="Discover Oscar winners, nominees, and more in a fast, fun interface!" />
+  <meta name="twitter:title" content="Pop Explorer" />
+  <meta name="twitter:description" content="Explore the Oscars, The Game Awards, and the Emmys in one fast, fun app!" />
   <meta name="twitter:image" content="https://ctrexler.github.io/Oscar-Explorer/icon-512.png" />
-  <title>Oscar Explorer</title>
+  <title>Pop Explorer</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261219q" />
+  <link rel="stylesheet" href="./styles.css?v=20261219r" />
 </head>
 <body>
   <div class="app-shell">
@@ -60,8 +60,10 @@
               aria-haspopup="true"
             >▾</button>
             <div id="brand-switch-dropdown" class="brand-switch-dropdown" hidden>
+              <button type="button" class="header-menu-item brand-opt" data-show-opt="home">⌂ Pop Explorer Home</button>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="oscars">★ Oscar Explorer</button>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="gameawards">◆ Game Awards Explorer</button>
+              <button type="button" class="header-menu-item brand-opt" data-show-opt="emmys">✦ Emmy Explorer</button>
             </div>
           </div>
         </div>
@@ -94,7 +96,45 @@
       </section>
     </div>
 
-    <main id="stage" class="stage" aria-live="polite"></main>
+    <section id="landing-view" class="landing-view" aria-label="Choose an awards show">
+      <div class="landing-hero">
+        <p class="landing-eyebrow">Pick a collection</p>
+        <p class="landing-subtitle">Browse winners, nominees, posters, and credits across film, gaming, and television.</p>
+      </div>
+      <div class="landing-grid">
+        <button type="button" class="landing-card landing-card-oscars" data-show-opt="oscars">
+          <span class="landing-badge" aria-hidden="true">★</span>
+          <div class="landing-card-body">
+            <h2>Oscar Explorer</h2>
+            <p>Academy Awards • 1929–2026</p>
+            <span class="landing-meta">98 ceremonies • Trivia included</span>
+          </div>
+          <span class="landing-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <button type="button" class="landing-card landing-card-tga" data-show-opt="gameawards">
+          <span class="landing-badge" aria-hidden="true">◆</span>
+          <div class="landing-card-body">
+            <h2>Game Awards Explorer</h2>
+            <p>The Game Awards &amp; Spike VGA • 2003–2026</p>
+            <span class="landing-meta">24 ceremonies • Box art &amp; studio logos</span>
+          </div>
+          <span class="landing-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <button type="button" class="landing-card landing-card-emmys" data-show-opt="emmys">
+          <span class="landing-badge" aria-hidden="true">✦</span>
+          <div class="landing-card-body">
+            <h2>Emmy Explorer</h2>
+            <p>Primetime Emmy Awards • 1949–2026</p>
+            <span class="landing-meta">78 ceremonies • TV posters &amp; networks</span>
+          </div>
+          <span class="landing-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+
+    <main id="stage" class="stage" aria-live="polite" hidden></main>
     <main id="trivia-view" class="trivia-view" aria-live="polite" hidden></main>
   </div>
 
@@ -219,6 +259,6 @@
     <div id="poster-lightbox-caption" class="poster-lightbox-caption"></div>
   </div>
 
-  <script type="module" src="./app.js?v=20261219q"></script>
+  <script type="module" src="./app.js?v=20261219r"></script>
 </body>
 </html>

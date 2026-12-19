@@ -57,5 +57,33 @@
     "Innovation in Accessibility": "Honors software and design features that make games playable and enjoyable for a wider audience, including players with disabilities.",
     "Most Anticipated Game": "A fan-voted award honoring an upcoming, not-yet-released game that players are most excited to play.",
     "Players' Voice": "A 100% fan-voted award where players—not the jury—pick their favorite game of the year."
+  },
+  "emmys": {
+    "Outstanding Comedy Series": "The Emmys' top prize for comedy TV, honoring the best overall comedic series of the season.",
+    "Outstanding Drama Series": "The Emmys' top prize for drama TV, honoring the best overall dramatic series of the season.",
+    "Outstanding Limited or Anthology Series": "Honors the best self-contained miniseries or anthology season with a complete story that doesn't continue across ongoing seasons.",
+    "Outstanding Limited Series": "Honors the best self-contained miniseries telling a complete story across a single season.",
+    "Outstanding Television Movie": "Honors the best original feature-length film produced specifically for television or streaming.",
+    "Outstanding Lead Actor in a Comedy Series": "Honors the best performance by a male actor in a main, starring role on a comedy series.",
+    "Outstanding Lead Actress in a Comedy Series": "Honors the best performance by a female actor in a main, starring role on a comedy series.",
+    "Outstanding Lead Actor in a Drama Series": "Honors the best performance by a male actor in a main, starring role on a drama series.",
+    "Outstanding Lead Actress in a Drama Series": "Honors the best performance by a female actor in a main, starring role on a drama series.",
+    "Outstanding Supporting Actor in a Comedy Series": "Honors the best performance by a male actor in a secondary role on a comedy series.",
+    "Outstanding Supporting Actress in a Comedy Series": "Honors the best performance by a female actor in a secondary role on a comedy series.",
+    "Outstanding Supporting Actor in a Drama Series": "Honors the best performance by a male actor in a secondary role on a drama series.",
+    "Outstanding Supporting Actress in a Drama Series": "Honors the best performance by a female actor in a secondary role on a drama series.",
+    "Outstanding Lead Actor in a Limited or Anthology Series or Movie": "Honors the best male lead performance in a limited series, anthology, or TV movie.",
+    "Outstanding Lead Actress in a Limited or Anthology Series or Movie": "Honors the best female lead performance in a limited series, anthology, or TV movie.",
+    "Outstanding Supporting Actor in a Limited or Anthology Series or Movie": "Honors the best male supporting performance in a limited series, anthology, or TV movie.",
+    "Outstanding Supporting Actress in a Limited or Anthology Series or Movie": "Honors the best female supporting performance in a limited series, anthology, or TV movie.",
+    "Outstanding Directing for a Comedy Series": "Honors the director of a standout single episode of a comedy series.",
+    "Outstanding Directing for a Drama Series": "Honors the director of a standout single episode of a drama series.",
+    "Outstanding Directing for a Limited or Anthology Series or Movie": "Honors the director of a limited series, anthology episode, or TV movie.",
+    "Outstanding Writing for a Comedy Series": "Honors the writer(s) behind the script of a standout comedy series episode.",
+    "Outstanding Writing for a Drama Series": "Honors the writer(s) behind the script of a standout drama series episode.",
+    "Outstanding Writing for a Limited or Anthology Series or Movie": "Honors the writer(s) behind a limited series, anthology episode, or TV movie.",
+    "Outstanding Reality Competition Program": "Honors the best unscripted elimination or competition series where contestants compete for a prize.",
+    "Outstanding Talk Series": "Honors the best ongoing late-night, daytime, or interview talk show.",
+    "Outstanding Scripted Variety Series": "Honors the best sketch comedy or scripted variety show."
   }
 }

@@ -1,4 +1,4 @@
-import { createTriviaController } from "./trivia.js?v=20261219q";
+import { createTriviaController } from "./trivia.js?v=20261219r";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -53,9 +53,10 @@ let filmCreditsMap = new Map();
 let filmPostersMap = new Map();
 let personPhotosMap = new Map();
 let companyLogosSet = new Set();
-let categoryDescriptions = { oscars: {}, gameawards: {} };
+let categoryDescriptions = { oscars: {}, gameawards: {}, emmys: {} };
 let oscarsDataset = null;
 let gameAwardsDataset = null;
+let emmysDataset = null;
 let searchIndexPeople = [];
 let searchIndexMovies = [];
 let searchIndexFranchises = [];
@@ -63,7 +64,7 @@ let franchiseToMovies = new Map();
 let movieToFranchise = new Map();
 
 const state = {
-  show: "oscars",
+  show: "home",
   tgaSource: "tga",
   apiKey: localStorage.getItem(STORAGE_KEY) || "",
   ceremonies: [],
@@ -103,6 +104,7 @@ const els = {
   aboutBody: document.getElementById("about-body"),
   aboutCloseBtn: document.getElementById("about-close-btn"),
   explorerControls: document.getElementById("explorer-controls"),
+  landingView: document.getElementById("landing-view"),
   triviaView: document.getElementById("trivia-view"),
   searchForm: document.getElementById("search-form"),
   searchInput: document.getElementById("search-input"),
@@ -200,6 +202,14 @@ function isGameMode() {
   return state.show === "gameawards";
 }
 
+function isEmmyMode() {
+  return state.show === "emmys";
+}
+
+function isHomeMode() {
+  return state.show === "home";
+}
+
 function getMediaUrl(pathOrId, size = "w92", isLogo = false) {
   if (!pathOrId) return "";
   const s = String(pathOrId);
@@ -222,6 +232,10 @@ function isPersonCategory(categoryName) {
       categoryName
     );
   }
+  if (isEmmyMode()) {
+    return /\b(actor|actress|performer|performance|host|guest|individual)\b/i.test(categoryName) &&
+      !/\b(directing|writing)\b/i.test(categoryName);
+  }
   return /\b(actor|actress|directing|director|performer)\b/i.test(categoryName);
 }
 
@@ -235,6 +249,7 @@ function isActingCategory(categoryName) {
 
 function showChipsForCategory(categoryName) {
   if (isGameMode()) return true;
+  if (isEmmyMode()) return true;
   return /\b(actor|actress|directing|director|performer|writing|screenplay|story|music|score|song|cinematography)\b/i.test(
     categoryName
   );
@@ -759,7 +774,7 @@ async function loadAllCeremonies() {
     oscarsDataset.ceremonies = [...mergedMap.values()].sort(
       (a, b) => b.year - a.year || b.id.localeCompare(a.id)
     );
-    if (isGameMode()) return;
+    if (isGameMode() || isEmmyMode() || isHomeMode()) return;
 
     state.ceremonies = oscarsDataset.ceremonies;
     buildSearchIndex();
@@ -1272,7 +1287,15 @@ function createCardElement(item, categoryName, { isPersonSearch = false, delayIn
   const isStudioCard = !isPersonSearch && isStudioCategory(categoryName);
   const primaryPerson = isPersonCard ? splitPeopleNames(item.people)[0] || item.title || "" : "";
   const fullPageTarget = isPersonCard ? primaryPerson : item.workTitle || "";
-  const fullPageNoun = isStudioCard ? "studio" : isPersonCard ? "person" : isGameMode() ? "game" : "movie";
+  const fullPageNoun = isStudioCard
+    ? "studio"
+    : isPersonCard
+      ? "person"
+      : isGameMode()
+        ? "game"
+        : isEmmyMode()
+          ? "show"
+          : "movie";
   const fullPageLinkHtml = fullPageTarget
     ? `<button type="button" class="view-full-link" data-action="${isPersonCard ? "full-person" : "full-movie"}" data-target="${escapeHtml(fullPageTarget)}">View ${fullPageNoun}'s full page</button>`
     : "";
@@ -1505,7 +1528,11 @@ function createCardElement(item, categoryName, { isPersonSearch = false, delayIn
 }
 
 function getCategoryDescription(categoryName) {
-  const bucket = isGameMode() ? categoryDescriptions.gameawards : categoryDescriptions.oscars;
+  const bucket = isGameMode()
+    ? categoryDescriptions.gameawards
+    : isEmmyMode()
+      ? categoryDescriptions.emmys
+      : categoryDescriptions.oscars;
   return (bucket && bucket[categoryName]) || "";
 }
 
@@ -1644,7 +1671,11 @@ function createCategoryHeadingEl(categoryName) {
     creditSection.className = "results-section has-banner";
     const creditBanner = document.createElement("div");
     creditBanner.className = "section-banner credited";
-    const creditedLabel = isGameMode() ? "◆ Credited Games" : "◆ Credited Films";
+    const creditedLabel = isGameMode()
+      ? "◆ Credited Games"
+      : isEmmyMode()
+        ? "✦ Credited Shows"
+        : "◆ Credited Films";
     creditBanner.innerHTML = `<span>${creditedLabel}</span><span class="section-banner-count">${creditedFilms.length}</span>`;
     creditSection.appendChild(creditBanner);
 
@@ -1704,9 +1735,13 @@ function pushNavHistory() {
   });
   updateBackButton();
   if (els.searchInput) {
-    els.searchInput.placeholder = isGameMode()
-      ? "Search game, studio, or person…"
-      : "Search film or person…";
+    if (isGameMode()) {
+      els.searchInput.placeholder = "Search game, studio, or person…";
+    } else if (isEmmyMode()) {
+      els.searchInput.placeholder = "Search show, person, or network…";
+    } else {
+      els.searchInput.placeholder = "Search film or person…";
+    }
   }
 }
 
@@ -1714,9 +1749,13 @@ async function goBack() {
   const prev = navHistory.pop();
   updateBackButton();
   if (els.searchInput) {
-    els.searchInput.placeholder = isGameMode()
-      ? "Search game, studio, or person…"
-      : "Search film or person…";
+    if (isGameMode()) {
+      els.searchInput.placeholder = "Search game, studio, or person…";
+    } else if (isEmmyMode()) {
+      els.searchInput.placeholder = "Search show, person, or network…";
+    } else {
+      els.searchInput.placeholder = "Search film or person…";
+    }
   }
   if (!prev) return;
 
@@ -2092,7 +2131,26 @@ function renderSearchDropdown(raw) {
   }
 
   let html = "";
-  if (isGameMode()) {
+  if (isEmmyMode()) {
+    if (movieMatches.length) {
+      html += `<div class="dropdown-heading">Shows</div>`;
+      html += movieMatches
+        .map(
+          (title) =>
+            `<button type="button" class="dropdown-item" data-dd-type="movie" data-dd-val="${escapeHtml(title)}">${escapeHtml(title)}</button>`
+        )
+        .join("");
+    }
+    if (peopleMatches.length) {
+      html += `<div class="dropdown-heading">People &amp; Networks</div>`;
+      html += peopleMatches
+        .map(
+          (name) =>
+            `<button type="button" class="dropdown-item" data-dd-type="person" data-dd-val="${escapeHtml(name)}">${escapeHtml(name)}</button>`
+        )
+        .join("");
+    }
+  } else if (isGameMode()) {
     if (movieMatches.length) {
       html += `<div class="dropdown-heading">Games</div>`;
       html += movieMatches
@@ -2206,6 +2264,8 @@ function applyTheme(theme) {
   if (metaTheme) {
     if (isGameMode()) {
       metaTheme.setAttribute("content", isLight ? "#eff4fb" : "#060913");
+    } else if (isEmmyMode()) {
+      metaTheme.setAttribute("content", isLight ? "#f1f8f5" : "#060e0b");
     } else {
       metaTheme.setAttribute("content", isLight ? "#f6f3ea" : "#0b0b10");
     }
@@ -2268,7 +2328,49 @@ els.menuThemeBtn.addEventListener("click", () => {
 
 function renderAboutContent() {
   if (!els.aboutTitle || !els.aboutBody) return;
-  if (isGameMode()) {
+  if (isHomeMode()) {
+    els.aboutTitle.textContent = "About Pop Explorer";
+    els.aboutBody.innerHTML = `
+      <p>
+        <strong>Pop Explorer</strong> brings together the histories of the <strong>Oscars</strong>, <strong>The Game Awards</strong>, and the <strong>Primetime Emmys</strong> in one fast, mobile-friendly app.
+      </p>
+      <h3>Collections</h3>
+      <ul>
+        <li><strong>Oscar Explorer:</strong> 98 Academy Awards ceremonies (1929–2026), posters, headshots, credits, and Oscar Trivia.</li>
+        <li><strong>Game Awards Explorer:</strong> The Game Awards (2014–2026) and Spike VGA/VGX (2003–2013), box art, studio &amp; esports logos, and performer headshots.</li>
+        <li><strong>Emmy Explorer:</strong> 78 Primetime Emmy ceremonies (1949–2026), TV posters, actor headshots, credits, and network search.</li>
+      </ul>
+      <h3>Credits &amp; Sources</h3>
+      <ul>
+        <li><strong>Oscars data:</strong> <a href="https://awarddb.com" target="_blank" rel="noopener">AwardDB</a></li>
+        <li><strong>Game Awards &amp; Emmys results:</strong> <a href="https://en.wikipedia.org/" target="_blank" rel="noopener">Wikipedia</a></li>
+        <li><strong>Posters, headshots &amp; credits:</strong> <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>, <a href="https://www.igdb.com/" target="_blank" rel="noopener">IGDB</a>, and <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a></li>
+        <li><strong>Built with AI:</strong> Vibe-coded by <strong>ctrexler</strong> using <strong>Google Antigravity</strong>.</li>
+      </ul>
+    `;
+  } else if (isEmmyMode()) {
+    els.aboutTitle.textContent = "About Emmy Explorer";
+    els.aboutBody.innerHTML = `
+      <p>
+        Explore nearly eight decades of <strong>Primetime Emmy Awards history (1949–2026)</strong> in a fast, mobile-friendly app.
+      </p>
+      <h3>Features</h3>
+      <ul>
+        <li><strong>78 Primetime ceremonies:</strong> Browse by decade, ceremony, category, or custom year range, with a quick <strong>Winners Only</strong> toggle right above the results.</li>
+        <li><strong>Search with autocomplete:</strong> Look up TV shows, actors, creators, directors, writers, and networks (like HBO, FX, Apple TV+, Netflix, and NBC).</li>
+        <li><strong>Show &amp; person pages:</strong> Jump straight to any full page, where <em>Personal Nominations</em> are separated from <em>Credited Shows</em>.</li>
+        <li><strong>Posters, headshots &amp; zoom:</strong> TV series posters, actor headshots, and tap-to-zoom images over a blurred backdrop.</li>
+        <li><strong>Interactive cards &amp; category guides:</strong> Expand cards for win/nomination counts, retrace your steps with <strong>Back</strong>, and tap the <strong>i</strong> icon next to a category to see what it honors.</li>
+        <li><strong>Light &amp; Dark themes:</strong> Switch anytime from the menu, and install Pop Explorer to your home screen for offline use.</li>
+      </ul>
+      <h3>Credits &amp; Sources</h3>
+      <ul>
+        <li><strong>Awards results:</strong> <a href="https://en.wikipedia.org/wiki/Primetime_Emmy_Awards" target="_blank" rel="noopener">Wikipedia</a></li>
+        <li><strong>TV posters, headshots &amp; credits:</strong> <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a></li>
+        <li><strong>Built with AI:</strong> Vibe-coded by <strong>ctrexler</strong> using <strong>Google Antigravity</strong>.</li>
+      </ul>
+    `;
+  } else if (isGameMode()) {
     els.aboutTitle.textContent = "About Game Awards Explorer";
     els.aboutBody.innerHTML = `
       <p>
@@ -2344,9 +2446,13 @@ function resetToDefault() {
   navHistory.length = 0;
   updateBackButton();
   if (els.searchInput) {
-    els.searchInput.placeholder = isGameMode()
-      ? "Search game, studio, or person…"
-      : "Search film or person…";
+    if (isGameMode()) {
+      els.searchInput.placeholder = "Search game, studio, or person…";
+    } else if (isEmmyMode()) {
+      els.searchInput.placeholder = "Search show, person, or network…";
+    } else {
+      els.searchInput.placeholder = "Search film or person…";
+    }
   }
 
   state.searchQuery = "";
@@ -2473,21 +2579,31 @@ function closeBrandSwitchMenu() {
 
 function updateBrandSwitchUI() {
   const game = isGameMode();
-  document.documentElement.setAttribute("data-show", game ? "gameawards" : "oscars");
-  if (els.brandIcon) els.brandIcon.textContent = game ? "◆" : "★";
-  if (els.brandTitle) els.brandTitle.textContent = game ? "Game Awards Explorer" : "Oscar Explorer";
-  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = game;
-  if (els.tgaSourceBar) els.tgaSourceBar.hidden = !game;
+  const emmy = isEmmyMode();
+  const home = isHomeMode();
+  document.documentElement.setAttribute("data-show", state.show);
+  if (els.brandIcon) els.brandIcon.textContent = home ? "◉" : game ? "◆" : emmy ? "✦" : "★";
+  if (els.brandTitle) {
+    els.brandTitle.textContent = home
+      ? "Pop Explorer"
+      : game
+        ? "Game Awards Explorer"
+        : emmy
+          ? "Emmy Explorer"
+          : "Oscar Explorer";
+  }
+  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy;
+  if (els.explorerControls) els.explorerControls.hidden = home || inTriviaMode;
+  if (els.stage) els.stage.hidden = home || inTriviaMode;
+  if (els.filtersToggle) els.filtersToggle.hidden = home || inTriviaMode;
+  if (els.landingView) els.landingView.hidden = !home;
   if (els.searchInput) {
-    els.searchInput.placeholder = game
-      ? "Search game, studio, or person…"
-      : "Search film or person…";
+    if (game) els.searchInput.placeholder = "Search game, studio, or person…";
+    else if (emmy) els.searchInput.placeholder = "Search show, person, or network…";
+    else els.searchInput.placeholder = "Search film or person…";
   }
   document.querySelectorAll("[data-show-opt]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.showOpt === state.show);
-  });
-  document.querySelectorAll("[data-tga-source]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tgaSource === state.tgaSource);
   });
   applyTheme(localStorage.getItem(THEME_KEY) || "dark");
 }
@@ -2500,6 +2616,12 @@ function applyActiveDatasetCeremonies() {
     filmCreditsMap = gameAwardsDataset.creditsMap;
     personPhotosMap = gameAwardsDataset.photosMap;
     companyLogosSet = gameAwardsDataset.logosSet;
+  } else if (isEmmyMode() && emmysDataset) {
+    list = emmysDataset.ceremonies;
+    filmPostersMap = emmysDataset.postersMap;
+    filmCreditsMap = emmysDataset.creditsMap;
+    personPhotosMap = emmysDataset.photosMap;
+    companyLogosSet = new Set();
   } else if (oscarsDataset) {
     list = oscarsDataset.ceremonies;
     filmPostersMap = oscarsDataset.postersMap;
@@ -2618,20 +2740,86 @@ async function ensureGameAwardsLoaded() {
   gameAwardsDataset = { ceremonies, postersMap, creditsMap, photosMap, logosSet };
 }
 
+async function ensureEmmysLoaded() {
+  if (emmysDataset) return;
+  renderLoadingSkeletons(5);
+  const res = await fetch("./emmys-data.json?v=20261219r");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const payload = await res.json();
+  const postersMap = new Map();
+  if (payload.showPosters && typeof payload.showPosters === "object") {
+    for (const [show, pp] of Object.entries(payload.showPosters)) {
+      if (pp) postersMap.set(show, String(pp));
+    }
+  }
+  const photosMap = new Map();
+  if (payload.personPhotos && typeof payload.personPhotos === "object") {
+    for (const [person, pp] of Object.entries(payload.personPhotos)) {
+      if (pp) photosMap.set(person, String(pp));
+    }
+  }
+  const creditsMap = new Map();
+  if (payload.showCredits && typeof payload.showCredits === "object") {
+    for (const [show, entries] of Object.entries(payload.showCredits)) {
+      const parsed = asArray(entries).map((raw) => {
+        const [name, role = ""] = String(raw).split("\t");
+        return { name, nameLower: name.toLowerCase(), role };
+      });
+      creditsMap.set(show, parsed);
+    }
+  }
+  const ceremonies = (payload.ceremonies || []).map((c) => ({
+    ...c,
+    results: attachRelatedCategories(
+      asArray(c.results).map((g) => ({
+        ...g,
+        entries: asArray(g.entries).map((e) => ({
+          ...e,
+          people: asArray(e.people),
+          notes: asArray(e.notes),
+          relatedCategories: [],
+        })),
+      }))
+    ),
+  }));
+  emmysDataset = { ceremonies, postersMap, creditsMap, photosMap };
+}
+
 async function switchShow(showName) {
   closeBrandSwitchMenu();
   if (inTriviaMode) setTriviaMode(false);
   if (state.show === showName) return;
 
+  if (showName === "home") {
+    state.show = "home";
+    setFiltersCollapsed(true);
+    updateBrandSwitchUI();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+
   if (showName === "gameawards") {
+    if (els.landingView) els.landingView.hidden = true;
+    if (els.stage) els.stage.hidden = false;
     try {
       await ensureGameAwardsLoaded();
     } catch (err) {
       els.stage.innerHTML = `<div class="status-box"><strong>Could not load Game Awards archive:</strong> ${escapeHtml(err.message)}</div>`;
       return;
     }
+  } else if (showName === "emmys") {
+    if (els.landingView) els.landingView.hidden = true;
+    if (els.stage) els.stage.hidden = false;
+    try {
+      await ensureEmmysLoaded();
+    } catch (err) {
+      els.stage.innerHTML = `<div class="status-box"><strong>Could not load Emmys archive:</strong> ${escapeHtml(err.message)}</div>`;
+      return;
+    }
   } else if (!oscarsDataset) {
-    return;
+    if (els.landingView) els.landingView.hidden = true;
+    if (els.stage) els.stage.hidden = false;
+    await loadAllCeremonies();
   }
 
   state.show = showName;
@@ -2642,6 +2830,14 @@ async function switchShow(showName) {
   updateBrandSwitchUI();
   applyActiveDatasetCeremonies();
   await resetToDefault();
+}
+
+if (els.landingView) {
+  els.landingView.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-show-opt]");
+    if (!card) return;
+    switchShow(card.dataset.showOpt);
+  });
 }
 
 if (els.brandSwitchBtn && els.brandSwitchDropdown) {
@@ -2687,15 +2883,16 @@ syncStickyOffsets();
 
 updateBrandSwitchUI();
 
-fetch("./category-descriptions.json?v=20261219q")
+fetch("./category-descriptions.json?v=20261219r")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {
       categoryDescriptions = {
         oscars: d.oscars || {},
         gameawards: d.gameawards || {},
+        emmys: d.emmys || {},
       };
-      renderStage();
+      if (!isHomeMode()) renderStage();
     }
   })
   .catch(() => {});

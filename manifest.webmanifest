@@ -1,6 +1,6 @@
 {
-  "name": "Oscar Explorer",
-  "short_name": "Oscar Explorer",
+  "name": "Pop Explorer",
+  "short_name": "Pop Explorer",
   "description": "Explore 98 Academy Awards ceremonies (1929–2026) with fast, tap-friendly filtering.",
   "start_url": "./",
   "scope": "./",
