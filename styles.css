@@ -521,41 +521,6 @@ body {
   color: var(--gold);
 }
 
-.tga-source-bar {
-  display: flex;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--nested-bg);
-  flex-shrink: 0;
-}
-
-.tga-source-bar[hidden] {
-  display: none;
-}
-
-.tga-source-btn {
-  flex: 1;
-  min-height: 32px;
-  padding: 4px 6px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  cursor: pointer;
-  touch-action: manipulation;
-  white-space: nowrap;
-}
-
-.tga-source-btn.active {
-  background: var(--gold-soft);
-  border-color: var(--gold);
-  color: var(--gold);
-}
-
 .brand {
   display: inline-flex;
   align-items: center;
@@ -1348,43 +1313,6 @@ body {
   text-overflow: ellipsis;
 }
 
-.chevron {
-  font-size: 1rem;
-  color: var(--muted);
-  transition: transform 0.26s var(--ease-out);
-  flex-shrink: 0;
-}
-
-.filters-panel.collapsed .chevron {
-  transform: rotate(-90deg);
-}
-
-.filters-body {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.28s var(--ease-out);
-}
-
-.filters-panel.collapsed .filters-body {
-  grid-template-rows: 0fr;
-}
-
-.filters-body-inner {
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  max-height: 52dvh;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding-bottom: 10px;
-}
-
-.filters-panel.collapsed .filters-body-inner {
-  padding-bottom: 0;
-  visibility: hidden;
-}
-
 .person-banner-wrap {
   display: flex;
   align-items: center;
@@ -1449,6 +1377,31 @@ body {
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.quick-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.share-btn {
+  min-width: 36px;
+  padding: 0 10px;
+  font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.share-btn.copied {
+  background: var(--gold);
+  color: #15120a;
+}
+
+:root[data-theme="light"] .share-btn.copied {
+  color: #ffffff;
 }
 
 .back-btn {

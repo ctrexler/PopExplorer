@@ -1,4 +1,4 @@
-import { createTriviaController } from "./trivia.js?v=20261219t";
+import { createTriviaController } from "./trivia.js?v=20261219u";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -58,6 +58,7 @@ let oscarsDataset = null;
 let gameAwardsDataset = null;
 let emmysDataset = null;
 let searchIndexPeople = [];
+let searchIndexNetworks = [];
 let searchIndexMovies = [];
 let searchIndexFranchises = [];
 let franchiseToMovies = new Map();
@@ -112,6 +113,7 @@ const els = {
   searchDropdown: document.getElementById("search-dropdown"),
   searchClearBtn: document.getElementById("search-clear-btn"),
   backBtn: document.getElementById("back-btn"),
+  shareBtn: document.getElementById("share-btn"),
   winnersToggle: document.getElementById("winners-toggle"),
   filtersPanel: document.getElementById("filters-panel"),
   dockBackdrop: document.getElementById("dock-backdrop"),
@@ -1694,6 +1696,7 @@ function createCategoryHeadingEl(categoryName) {
   }
 
   syncStickyOffsets();
+  syncUrlHash();
 
   const topLevelCount = nestNomineesInWinners
     ? groups.reduce((sum, g) => sum + g.entries.filter((e) => e.winner).length, 0)
@@ -2020,6 +2023,7 @@ els.rangeSliderWrap.addEventListener("pointerdown", (e) => {
 
 function buildSearchIndex() {
   const peopleSet = new Set();
+  const networkSet = new Set();
   const movieSet = new Set();
   franchiseToMovies = new Map();
   movieToFranchise = new Map();
@@ -2027,6 +2031,7 @@ function buildSearchIndex() {
   for (const c of state.ceremonies) {
     for (const g of c.results || []) {
       for (const e of g.entries || []) {
+        if (e.network) networkSet.add(String(e.network).trim());
         if (e.workTitle) {
           movieSet.add(e.workTitle);
           const st = e.searchText || "";
@@ -2057,7 +2062,10 @@ function buildSearchIndex() {
       if (cr.name) peopleSet.add(cr.name);
     }
   }
-  searchIndexPeople = [...peopleSet].sort((a, b) => a.localeCompare(b));
+  searchIndexNetworks = [...networkSet].sort((a, b) => a.localeCompare(b));
+  searchIndexPeople = [...peopleSet]
+    .filter((n) => !isEmmyMode() || !networkSet.has(n))
+    .sort((a, b) => a.localeCompare(b));
   searchIndexMovies = [...movieSet].sort((a, b) => a.localeCompare(b));
   searchIndexFranchises = [...franchiseToMovies.keys()].sort((a, b) => a.localeCompare(b));
 }
@@ -2138,6 +2146,7 @@ function renderSearchDropdown(raw) {
 
   let html = "";
   if (isEmmyMode()) {
+    const netMatches = findTopMatches(searchIndexNetworks, q, 5);
     if (movieMatches.length) {
       html += `<div class="dropdown-heading">Shows</div>`;
       html += movieMatches
@@ -2148,8 +2157,17 @@ function renderSearchDropdown(raw) {
         .join("");
     }
     if (peopleMatches.length) {
-      html += `<div class="dropdown-heading">People &amp; Networks</div>`;
+      html += `<div class="dropdown-heading">People</div>`;
       html += peopleMatches
+        .map(
+          (name) =>
+            `<button type="button" class="dropdown-item" data-dd-type="person" data-dd-val="${escapeHtml(name)}">${escapeHtml(name)}</button>`
+        )
+        .join("");
+    }
+    if (netMatches.length) {
+      html += `<div class="dropdown-heading">Networks</div>`;
+      html += netMatches
         .map(
           (name) =>
             `<button type="button" class="dropdown-item" data-dd-type="person" data-dd-val="${escapeHtml(name)}">${escapeHtml(name)}</button>`
@@ -2483,7 +2501,49 @@ function resetToDefault() {
 }
 
 els.brandResetBtn.addEventListener("click", resetToDefault);
-els.backBtn.addEventListener("click", goBack);
+els.backBtn.addEventListener("click", () => {
+  if (navHistory.length > 0) {
+    window.history.back();
+  } else {
+    goBack();
+  }
+});
+
+if (els.shareBtn) {
+  let shareTimer = null;
+  els.shareBtn.addEventListener("click", async () => {
+    syncUrlHash();
+    const url = window.location.href;
+    const title = els.brandTitle ? els.brandTitle.textContent : "PopExplorer";
+    if (navigator.share && /android|iphone|ipad|ipod/i.test(navigator.userAgent)) {
+      try {
+        await navigator.share({ title, url });
+        return;
+      } catch {
+        // Fall through to clipboard copy if dismissed or unsupported
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    els.shareBtn.classList.add("copied");
+    els.shareBtn.textContent = "✓";
+    window.clearTimeout(shareTimer);
+    shareTimer = window.setTimeout(() => {
+      els.shareBtn.classList.remove("copied");
+      els.shareBtn.textContent = "↗";
+    }, 1600);
+  });
+}
 
 let activePosterRect = null;
 
@@ -2701,7 +2761,7 @@ document.querySelectorAll(".year-step-btn").forEach((btn) => {
 async function ensureGameAwardsLoaded() {
   if (gameAwardsDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./game-awards-data.json?v=20261219t");
+  const res = await fetch("./game-awards-data.json?v=20261219u");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2755,7 +2815,7 @@ async function ensureGameAwardsLoaded() {
 async function ensureEmmysLoaded() {
   if (emmysDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./emmys-data.json?v=20261219t");
+  const res = await fetch("./emmys-data.json?v=20261219u");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2982,9 +3042,107 @@ window.addEventListener("popstate", () => {
   }
 });
 
+let suppressHashSync = false;
+
+function syncUrlHash() {
+  if (suppressHashSync) return;
+  if (isHomeMode()) {
+    if (window.location.hash) {
+      try {
+        window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      } catch {}
+    }
+    return;
+  }
+  const params = new URLSearchParams();
+  if (state.searchQuery.trim()) {
+    params.set("q", state.searchQuery.trim());
+    if (state.searchMode) params.set("mode", state.searchMode);
+  } else {
+    if (state.selectedCeremonyId === ALL_DECADE_ID) {
+      params.set("min", String(state.yearMin));
+      params.set("max", String(state.yearMax));
+    } else if (state.selectedCeremonyId) {
+      params.set("c", state.selectedCeremonyId);
+    }
+  }
+  if (state.selectedCategory && state.selectedCategory !== ALL_CATEGORIES) {
+    params.set("cat", state.selectedCategory);
+  }
+  if (state.winnersOnly) {
+    params.set("w", "1");
+  }
+  const qs = params.toString();
+  const nextHash = `#${state.show}${qs ? `?${qs}` : ""}`;
+  if (window.location.hash !== nextHash) {
+    try {
+      window.history.replaceState(window.history.state, "", nextHash);
+    } catch {}
+  }
+}
+
+async function restoreFromUrlHash() {
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  if (!raw) return;
+  const [showPart, queryPart = ""] = raw.split("?");
+  if (!["oscars", "emmys", "gameawards"].includes(showPart)) return;
+
+  suppressHashSync = true;
+  try {
+    await switchShow(showPart, { fromPopstate: true });
+    const params = new URLSearchParams(queryPart);
+    const q = params.get("q") || "";
+    const mode = params.get("mode") || "";
+    const cId = params.get("c") || "";
+    const minY = params.get("min");
+    const maxY = params.get("max");
+    const cat = params.get("cat") || ALL_CATEGORIES;
+    const winOnly = params.get("w") === "1";
+
+    if (q) {
+      state.searchQuery = q;
+      state.searchMode = mode;
+      state.activePersonSearch = mode === "person" ? q : "";
+      els.searchInput.value = q;
+      updateSearchClearButton();
+      state.selectedCategory = cat;
+      setWinnersOnly(winOnly);
+      state.selectedDecade = ALL_DECADES;
+      state.sliderFiltering = false;
+      state.yearMin = state.minBound;
+      state.yearMax = state.maxBound;
+      await selectCeremony(ALL_DECADE_ID);
+    } else if (minY && maxY) {
+      const a = Math.max(state.minBound, Math.min(state.maxBound, Number(minY)));
+      const b = Math.max(a, Math.min(state.maxBound, Number(maxY)));
+      state.yearMin = a;
+      state.yearMax = b;
+      state.sliderFiltering = !(a === state.minBound && b === state.maxBound);
+      state.selectedDecade = state.sliderFiltering ? CUSTOM_OPT : ALL_DECADES;
+      state.selectedCategory = cat;
+      setWinnersOnly(winOnly);
+      renderYearRange();
+      await selectCeremony(ALL_DECADE_ID);
+    } else if (cId && state.ceremonies.some((c) => c.id === cId)) {
+      state.selectedCategory = cat;
+      setWinnersOnly(winOnly);
+      await selectCeremony(cId);
+    } else if (cat !== ALL_CATEGORIES || winOnly) {
+      state.selectedCategory = cat;
+      setWinnersOnly(winOnly);
+      renderFiltersSummary();
+      renderCategoryRail();
+      renderStage();
+    }
+  } finally {
+    suppressHashSync = false;
+    syncUrlHash();
+  }
+}
+
 updateInstallMenuVisibility();
 
-fetch("./category-descriptions.json?v=20261219t")
+fetch("./category-descriptions.json?v=20261219u")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {
@@ -2998,4 +3156,4 @@ fetch("./category-descriptions.json?v=20261219t")
   })
   .catch(() => {});
 
-loadAllCeremonies();
+loadAllCeremonies().then(() => restoreFromUrlHash());
