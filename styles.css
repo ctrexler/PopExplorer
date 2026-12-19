@@ -1351,6 +1351,75 @@ body {
   display: none;
 }
 
+.person-banner-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cross-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cross-pills[hidden] {
+  display: none;
+}
+
+.cross-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.14s var(--ease-out), opacity 0.16s ease;
+}
+
+.cross-pill:active {
+  transform: scale(0.95);
+}
+
+.cross-pill-oscars {
+  border: 1px solid rgba(230, 184, 76, 0.55);
+  background: rgba(230, 184, 76, 0.14);
+  color: #e6b84c;
+}
+
+.cross-pill-emmys {
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+}
+
+.cross-pill-gameawards {
+  border: 1px solid rgba(77, 166, 255, 0.55);
+  background: rgba(77, 166, 255, 0.14);
+  color: #4da6ff;
+}
+
+:root[data-theme="light"] .cross-pill-oscars {
+  color: #8a5b04;
+  background: rgba(180, 125, 16, 0.12);
+}
+
+:root[data-theme="light"] .cross-pill-emmys {
+  color: #047857;
+  background: rgba(4, 120, 87, 0.12);
+}
+
+:root[data-theme="light"] .cross-pill-gameawards {
+  color: #1d4ed8;
+  background: rgba(29, 78, 216, 0.12);
+}
+
 .person-banner {
   margin: 0;
   font-size: 1.55rem;

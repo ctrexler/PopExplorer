@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261219u" />
+  <link rel="stylesheet" href="./styles.css?v=20261219v" />
 </head>
 <body>
   <div class="app-shell">
@@ -94,7 +94,10 @@
         <!-- Search Banner & Movie/Franchise Switcher -->
         <div id="person-banner-wrap" class="person-banner-wrap" hidden>
           <img id="banner-thumb" class="banner-thumb" alt="" data-action="poster" hidden />
-          <h2 id="person-banner" class="person-banner" hidden></h2>
+          <div class="person-banner-col">
+            <h2 id="person-banner" class="person-banner" hidden></h2>
+            <div id="cross-pills" class="cross-pills" hidden></div>
+          </div>
         </div>
         <button id="search-switch-btn" class="search-switch-btn" type="button" hidden></button>
       </section>
@@ -263,6 +266,6 @@
     <div id="poster-lightbox-caption" class="poster-lightbox-caption"></div>
   </div>
 
-  <script type="module" src="./app.js?v=20261219u"></script>
+  <script type="module" src="./app.js?v=20261219v"></script>
 </body>
 </html>

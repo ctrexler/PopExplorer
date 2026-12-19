@@ -1,4 +1,4 @@
-import { createTriviaController } from "./trivia.js?v=20261219u";
+import { createTriviaController } from "./trivia.js?v=20261219v";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -54,6 +54,7 @@ let filmPostersMap = new Map();
 let personPhotosMap = new Map();
 let companyLogosSet = new Set();
 let categoryDescriptions = { oscars: {}, gameawards: {}, emmys: {} };
+let crossIndex = {};
 let oscarsDataset = null;
 let gameAwardsDataset = null;
 let emmysDataset = null;
@@ -132,6 +133,7 @@ const els = {
   personBannerWrap: document.getElementById("person-banner-wrap"),
   bannerThumb: document.getElementById("banner-thumb"),
   personBanner: document.getElementById("person-banner"),
+  crossPills: document.getElementById("cross-pills"),
   searchSwitchBtn: document.getElementById("search-switch-btn"),
   decadeSection: document.getElementById("decade-section"),
   decadeRail: document.getElementById("decade-rail"),
@@ -1200,6 +1202,7 @@ function renderStage() {
     els.personBanner.textContent = detectedPerson;
     els.personBanner.hidden = false;
     els.personBannerWrap.hidden = false;
+    renderCrossExplorerPills(detectedPerson);
     const pPhoto = personPhotosMap.get(detectedPerson) || "";
     const isLogoBanner = companyLogosSet.has(detectedPerson);
     if (pPhoto) {
@@ -1219,6 +1222,7 @@ function renderStage() {
       els.bannerThumb.removeAttribute("src");
     }
   } else if (query) {
+    renderCrossExplorerPills("");
     const bannerTitle =
       state.searchMode === "franchise"
         ? `${state.searchQuery} (Franchise)`
@@ -1256,6 +1260,7 @@ function renderStage() {
       els.bannerThumb.removeAttribute("src");
     }
   } else {
+    renderCrossExplorerPills("");
     els.personBanner.hidden = true;
     els.personBanner.textContent = "";
     els.personBannerWrap.hidden = true;
@@ -2761,7 +2766,7 @@ document.querySelectorAll(".year-step-btn").forEach((btn) => {
 async function ensureGameAwardsLoaded() {
   if (gameAwardsDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./game-awards-data.json?v=20261219u");
+  const res = await fetch("./game-awards-data.json?v=20261219v");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2815,7 +2820,7 @@ async function ensureGameAwardsLoaded() {
 async function ensureEmmysLoaded() {
   if (emmysDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./emmys-data.json?v=20261219u");
+  const res = await fetch("./emmys-data.json?v=20261219v");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -3142,7 +3147,66 @@ async function restoreFromUrlHash() {
 
 updateInstallMenuVisibility();
 
-fetch("./category-descriptions.json?v=20261219u")
+function renderCrossExplorerPills(entityName) {
+  if (!els.crossPills) return;
+  const key = String(entityName || "").trim().toLowerCase();
+  const entry = key ? crossIndex[key] : null;
+  if (!entry) {
+    els.crossPills.innerHTML = "";
+    els.crossPills.hidden = true;
+    return;
+  }
+
+  const meta = [
+    { id: "oscars", icon: "★", label: "Oscars" },
+    { id: "emmys", icon: "✦", label: "Emmys" },
+    { id: "gameawards", icon: "◆", label: "Game Awards" },
+  ];
+
+  const pills = meta
+    .filter((m) => m.id !== state.show && Array.isArray(entry[m.id]) && entry[m.id][1] > 0)
+    .map((m) => {
+      const [w, n] = entry[m.id];
+      return `<button type="button" class="cross-pill cross-pill-${m.id}" data-cross-show="${m.id}" data-cross-name="${escapeHtml(entry.name || entityName)}" aria-label="View ${escapeHtml(entry.name || entityName)} in ${m.label}: ${w} wins, ${n} nominations"><span aria-hidden="true">${m.icon}</span><span>W ${w} / N ${n}</span></button>`;
+    });
+
+  if (!pills.length) {
+    els.crossPills.innerHTML = "";
+    els.crossPills.hidden = true;
+    return;
+  }
+
+  els.crossPills.innerHTML = pills.join("");
+  els.crossPills.hidden = false;
+}
+
+if (els.crossPills) {
+  els.crossPills.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-cross-show]");
+    if (!btn) return;
+    const targetShow = btn.dataset.crossShow;
+    const targetName = btn.dataset.crossName || "";
+    if (!targetShow || !targetName) return;
+    pushNavHistory();
+    await switchShow(targetShow);
+    applySearch(targetName, { switchToAll: true, personName: targetName, searchMode: "person" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
+
+fetch("./cross-index.json?v=20261219v")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((d) => {
+    if (d && typeof d === "object") {
+      crossIndex = d;
+      if (!isHomeMode() && state.searchQuery && state.activePersonSearch) {
+        renderCrossExplorerPills(state.activePersonSearch);
+      }
+    }
+  })
+  .catch(() => {});
+
+fetch("./category-descriptions.json?v=20261219v")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {
