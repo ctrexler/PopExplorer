@@ -1,4 +1,4 @@
-# Pop Explorer
+# PopExplorer
 
 A fast, mobile-friendly web app for browsing the histories of the **Oscars**, **The Game Awards**, and the **Primetime Emmys**—all in one place, with a home screen and a quick switcher right next to the title.
 
@@ -25,7 +25,7 @@ Live at: https://ctrexler.github.io/Oscar-Explorer/
 - **Home screen & quick switcher:** Pick a collection when you first open the app, or hop between all three anytime from the dropdown next to the title.
 - **Slide-out selections drawer:** Pick decades, ceremonies, or exact year ranges using the slider (with nudge buttons and a live thumb readout), plus a quick **Winners Only** toggle.
 - **Interactive cards & sticky headers:** Tap cards to expand win/nomination counts, zoom in on posters/headshots, jump across categories with **Back** history, and tap the **`i`** icon next to categories to see what each award honors.
-- **Light & Dark themes:** Switch anytime from the menu, and install **Pop Explorer** to your phone's home screen for offline access.
+- **Light & Dark themes:** Switch anytime from the menu, and install **PopExplorer** to your phone's home screen for offline access.
 
 ## Credits & Sources
 

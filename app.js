@@ -1,4 +1,4 @@
-import { createTriviaController } from "./trivia.js?v=20261219r";
+import { createTriviaController } from "./trivia.js?v=20261219s";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -98,6 +98,7 @@ const els = {
   headerMenuDropdown: document.getElementById("header-menu-dropdown"),
   menuTriviaBtn: document.getElementById("menu-trivia-btn"),
   menuThemeBtn: document.getElementById("menu-theme-btn"),
+  menuInstallBtn: document.getElementById("menu-install-btn"),
   menuAboutBtn: document.getElementById("menu-about-btn"),
   aboutDialog: document.getElementById("about-dialog"),
   aboutTitle: document.getElementById("about-title"),
@@ -2329,10 +2330,10 @@ els.menuThemeBtn.addEventListener("click", () => {
 function renderAboutContent() {
   if (!els.aboutTitle || !els.aboutBody) return;
   if (isHomeMode()) {
-    els.aboutTitle.textContent = "About Pop Explorer";
+    els.aboutTitle.textContent = "About PopExplorer";
     els.aboutBody.innerHTML = `
       <p>
-        <strong>Pop Explorer</strong> brings together the histories of the <strong>Oscars</strong>, <strong>The Game Awards</strong>, and the <strong>Primetime Emmys</strong> in one fast, mobile-friendly app.
+        <strong>PopExplorer</strong> brings together the histories of the <strong>Oscars</strong>, <strong>The Game Awards</strong>, and the <strong>Primetime Emmys</strong> in one fast, mobile-friendly app.
       </p>
       <h3>Collections</h3>
       <ul>
@@ -2582,10 +2583,16 @@ function updateBrandSwitchUI() {
   const emmy = isEmmyMode();
   const home = isHomeMode();
   document.documentElement.setAttribute("data-show", state.show);
-  if (els.brandIcon) els.brandIcon.textContent = home ? "◉" : game ? "◆" : emmy ? "✦" : "★";
+  if (els.brandIcon) {
+    if (home) {
+      els.brandIcon.innerHTML = `<span class="pop-logo-stack" aria-hidden="true"><span class="pop-logo-row"><span class="pop-tile pop-tile-oscars">★</span></span><span class="pop-logo-row"><span class="pop-tile pop-tile-tga">◆</span><span class="pop-tile pop-tile-emmys">✦</span></span></span>`;
+    } else {
+      els.brandIcon.textContent = game ? "◆" : emmy ? "✦" : "★";
+    }
+  }
   if (els.brandTitle) {
     els.brandTitle.textContent = home
-      ? "Pop Explorer"
+      ? "PopExplorer"
       : game
         ? "Game Awards Explorer"
         : emmy
@@ -2689,7 +2696,7 @@ document.querySelectorAll(".year-step-btn").forEach((btn) => {
 async function ensureGameAwardsLoaded() {
   if (gameAwardsDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./game-awards-data.json?v=20261219q");
+  const res = await fetch("./game-awards-data.json?v=20261219s");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2743,7 +2750,7 @@ async function ensureGameAwardsLoaded() {
 async function ensureEmmysLoaded() {
   if (emmysDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./emmys-data.json?v=20261219r");
+  const res = await fetch("./emmys-data.json?v=20261219s");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2883,7 +2890,63 @@ syncStickyOffsets();
 
 updateBrandSwitchUI();
 
-fetch("./category-descriptions.json?v=20261219r")
+let deferredInstallPrompt = null;
+
+function isAppInstalled() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function isIosSafari() {
+  return (
+    /iphone|ipad|ipod/i.test(window.navigator.userAgent) &&
+    !/crios|fxios|edgios/i.test(window.navigator.userAgent)
+  );
+}
+
+function updateInstallMenuVisibility() {
+  if (!els.menuInstallBtn) return;
+  if (isAppInstalled()) {
+    els.menuInstallBtn.hidden = true;
+    return;
+  }
+  els.menuInstallBtn.hidden = !(deferredInstallPrompt || isIosSafari());
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallMenuVisibility();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  updateInstallMenuVisibility();
+});
+
+if (els.menuInstallBtn) {
+  els.menuInstallBtn.addEventListener("click", async () => {
+    closeHeaderMenu();
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try {
+        await deferredInstallPrompt.userChoice;
+      } catch {
+        // Ignore dismissed prompt
+      }
+      deferredInstallPrompt = null;
+      updateInstallMenuVisibility();
+    } else if (isIosSafari()) {
+      window.alert('To install PopExplorer on your iPhone/iPad:\n\n1. Tap the Share button at the bottom of Safari.\n2. Tap "Add to Home Screen".');
+    }
+  });
+}
+
+updateInstallMenuVisibility();
+
+fetch("./category-descriptions.json?v=20261219s")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {

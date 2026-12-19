@@ -103,6 +103,57 @@
   letter-spacing: 0.01em;
 }
 
+:root[data-show="home"] .trophy-dot {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  width: 42px;
+  height: 40px;
+}
+
+.pop-logo-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+}
+
+.pop-logo-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.pop-tile {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.pop-tile-oscars {
+  background: linear-gradient(135deg, #f3d27a, #b98524);
+  color: #15120a;
+}
+
+.pop-tile-tga {
+  background: linear-gradient(135deg, #60b8ff, #2563eb);
+  color: #f8fbff;
+}
+
+.pop-tile-emmys {
+  background: linear-gradient(135deg, #6ee7b7, #059669);
+  color: #052e20;
+}
+
 :root[data-show="home"] .brand h1 {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 1.6rem;
