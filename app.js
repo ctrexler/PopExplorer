@@ -1,5 +1,5 @@
 import { createTriviaController } from "./trivia.js?v=20261219w";
-import { createTierZooController } from "./tierzoo.js?v=20261220g";
+import { createTierZooController } from "./tierzoo.js?v=20261220h";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -2593,11 +2593,11 @@ if (els.shareBtn) {
       ta.remove();
     }
     els.shareBtn.classList.add("copied");
-    els.shareBtn.textContent = "✓";
+    els.shareBtn.textContent = "✓ Copied";
     window.clearTimeout(shareTimer);
     shareTimer = window.setTimeout(() => {
       els.shareBtn.classList.remove("copied");
-      els.shareBtn.textContent = "↗";
+      els.shareBtn.textContent = "↗ Share";
     }, 1600);
   });
 }
@@ -2737,7 +2737,11 @@ function updateBrandSwitchUI() {
   if (els.landingView) els.landingView.hidden = !home;
   if (els.awardsDrawerBody) els.awardsDrawerBody.hidden = tz;
   if (els.tzDrawerBody) els.tzDrawerBody.hidden = !tz;
-  if (els.winnersToggleLabel) els.winnersToggleLabel.textContent = tz ? "S-Tier Only" : "Winners Only";
+  if (els.winnersToggle) {
+    const winnersWrap = els.winnersToggle.closest("label");
+    if (winnersWrap) winnersWrap.hidden = tz;
+  }
+  if (els.winnersToggleLabel) els.winnersToggleLabel.textContent = "Winners Only";
   if (els.filtersToggle) {
     els.filtersToggle.textContent = tz ? "Filter Tier or Server" : "Change Time or Category";
   }
@@ -3054,14 +3058,14 @@ const stickyTopEl = document.querySelector(".sticky-top");
 
 function syncStickyOffsets() {
   if (stickyTopEl) {
-    const topH = Math.ceil(stickyTopEl.getBoundingClientRect().height);
+    const topH = Math.floor(stickyTopEl.getBoundingClientRect().height);
     if (topH > 0) {
       document.documentElement.style.setProperty("--sticky-top-h", `${topH}px`);
     }
   }
   const firstBanner = els.stage.querySelector(".section-banner");
   if (firstBanner) {
-    const bh = Math.ceil(firstBanner.getBoundingClientRect().height);
+    const bh = Math.floor(firstBanner.getBoundingClientRect().height);
     if (bh > 0) {
       document.documentElement.style.setProperty("--section-banner-h", `${bh}px`);
     }

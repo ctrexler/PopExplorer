@@ -2,6 +2,7 @@ const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "F", "Unranked"];
 const ALL_TIERS = "All Tiers";
 const ALL_GROUPS = "All Classes";
 const ALL_SERVERS = "All Servers";
+const NO_SUBSERVERS = new Set(["Australia / Oceania", "Polar"]);
 const SERVER_GROUPS = ["North America", "South America", "Africa", "Asia", "Europe", "Australia / Oceania", "Polar"];
 const BIOME_GROUPS = ["Ocean", "Freshwater", "Island", "Rainforest / Jungle", "Savanna / Plains", "Urban / City", "Forest / Woodland", "Mountains / Alpine", "Desert / Arid"];
 
@@ -68,6 +69,9 @@ export function createTierZooController({
     group: ALL_GROUPS,
     server: ALL_SERVERS,
     subServer: "",
+    order: "",
+    family: "",
+    meta: "",
     sTierOnly: false,
     query: "",
     sortStat: "",
@@ -104,7 +108,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220g");
+    const res = await fetch("./tierzoo-data.json?v=20261220h");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -127,6 +131,9 @@ export function createTierZooController({
     tzState.group = prev.group;
     tzState.server = prev.server;
     tzState.subServer = prev.subServer || "";
+    tzState.order = prev.order || "";
+    tzState.family = prev.family || "";
+    tzState.meta = prev.meta || "";
     tzState.sTierOnly = prev.sTierOnly;
     tzState.query = prev.query;
     tzState.sortStat = prev.sortStat || "";
@@ -149,8 +156,11 @@ export function createTierZooController({
       if (tzState.group !== ALL_GROUPS && b.group !== tzState.group) return false;
       if (tzState.server !== ALL_SERVERS && !(b.servers || []).includes(tzState.server)) return false;
       if (tzState.subServer && !(b.subServers || []).includes(`${tzState.server}|${tzState.subServer}`)) return false;
+      if (tzState.order && (b.order || "").toLowerCase() !== tzState.order.toLowerCase()) return false;
+      if (tzState.family && (b.family || "").toLowerCase() !== tzState.family.toLowerCase()) return false;
+      if (tzState.meta && (b.timePeriod || "").toLowerCase() !== tzState.meta.toLowerCase()) return false;
       if (q) {
-        const hay = `${b.name} ${b.group} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.summary || ""}`.toLowerCase();
+        const hay = `${b.name} ${b.group} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.timePeriod || ""} ${b.summary || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -187,7 +197,7 @@ export function createTierZooController({
           <form id="tz-search-form" class="toolbar">
             <label class="search-box">
               <span class="search-icon" aria-hidden="true">⌕</span>
-              <input id="tz-search-input" type="search" placeholder="Search build, class, or server…" autocomplete="off" />
+              <input id="tz-search-input" type="search" placeholder="Search build, class, order, family, meta, or biome…" autocomplete="off" />
               <button id="tz-search-clear" class="search-clear-btn" type="button" hidden>Clear Search</button>
             </label>
             <button class="search-submit-btn" type="submit">Search</button>
@@ -237,8 +247,18 @@ export function createTierZooController({
       const servers = [...new Set(builds.flatMap((b) => b.servers || []))]
         .filter((s) => s !== "Worldwide" && s.toLowerCase().includes(q))
         .slice(0, 4);
+      const isUsefulTax = (v) => v && v !== "?" && v.toLowerCase() !== "varies";
+      const orders = [...new Set(builds.map((b) => b.order).filter(isUsefulTax))]
+        .filter((o) => o.toLowerCase().includes(q))
+        .slice(0, 4);
+      const families = [...new Set(builds.map((b) => b.family).filter(isUsefulTax))]
+        .filter((f) => f.toLowerCase().includes(q))
+        .slice(0, 4);
+      const metas = [...new Set(builds.map((b) => b.timePeriod).filter(isUsefulTax))]
+        .filter((m) => m.toLowerCase().includes(q))
+        .slice(0, 4);
 
-      if (!matchBuilds.length && !classes.length && !servers.length) {
+      if (!matchBuilds.length && !classes.length && !servers.length && !orders.length && !families.length && !metas.length) {
         hideDropdown();
         return;
       }
@@ -256,9 +276,27 @@ export function createTierZooController({
           .join("");
       }
       if (servers.length) {
-        html += `<div class="dropdown-heading">Servers</div>`;
+        html += `<div class="dropdown-heading">Servers &amp; Biomes</div>`;
         html += servers
           .map((s) => `<button type="button" class="dropdown-item" data-tz-dd="server" data-tz-val="${esc(s)}">${esc(s)}</button>`)
+          .join("");
+      }
+      if (orders.length) {
+        html += `<div class="dropdown-heading">Orders</div>`;
+        html += orders
+          .map((o) => `<button type="button" class="dropdown-item" data-tz-dd="order" data-tz-val="${esc(o)}">${esc(o)}</button>`)
+          .join("");
+      }
+      if (families.length) {
+        html += `<div class="dropdown-heading">Families</div>`;
+        html += families
+          .map((f) => `<button type="button" class="dropdown-item" data-tz-dd="family" data-tz-val="${esc(f)}">${esc(f)}</button>`)
+          .join("");
+      }
+      if (metas.length) {
+        html += `<div class="dropdown-heading">Metas</div>`;
+        html += metas
+          .map((m) => `<button type="button" class="dropdown-item" data-tz-dd="meta" data-tz-val="${esc(m)}">${esc(m)}</button>`)
           .join("");
       }
       searchDropdown.innerHTML = html;
@@ -272,12 +310,40 @@ export function createTierZooController({
       const val = btn.dataset.tzVal || "";
       hideDropdown();
       pushStack();
+      tzState.order = "";
+      tzState.family = "";
+      tzState.meta = "";
       if (type === "group") {
         tzState.group = val;
         tzState.query = "";
         searchInput.value = "";
       } else if (type === "server") {
         tzState.server = val;
+        tzState.subServer = "";
+        tzState.query = "";
+        searchInput.value = "";
+      } else if (type === "order") {
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        tzState.server = ALL_SERVERS;
+        tzState.subServer = "";
+        tzState.order = val;
+        tzState.query = "";
+        searchInput.value = "";
+      } else if (type === "family") {
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        tzState.server = ALL_SERVERS;
+        tzState.subServer = "";
+        tzState.family = val;
+        tzState.query = "";
+        searchInput.value = "";
+      } else if (type === "meta") {
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        tzState.server = ALL_SERVERS;
+        tzState.subServer = "";
+        tzState.meta = val;
         tzState.query = "";
         searchInput.value = "";
       } else {
@@ -391,7 +457,7 @@ export function createTierZooController({
         const btn = document.createElement("button");
         btn.type = "button";
         const isSelected = tzState.server === s;
-        const subs = subMap.has(s)
+        const subs = !NO_SUBSERVERS.has(s) && subMap.has(s)
           ? [...subMap.get(s).entries()]
               .filter(([, cnt]) => cnt >= 5)
               .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -465,9 +531,14 @@ export function createTierZooController({
   function renderSummary() {
     if (!summaryEl) return;
     const parts = [];
-    parts.push(tzState.sTierOnly ? "S / S+ Tier" : tzState.tier);
+    parts.push(tzState.tier);
     if (tzState.group !== ALL_GROUPS) parts.push(tzState.group);
-    if (tzState.server !== ALL_SERVERS) parts.push(tzState.server);
+    if (tzState.server !== ALL_SERVERS) {
+      parts.push(tzState.subServer ? `${tzState.server} › ${tzState.subServer}` : tzState.server);
+    }
+    if (tzState.order) parts.push(`Order: ${tzState.order}`);
+    if (tzState.family) parts.push(`Family: ${tzState.family}`);
+    if (tzState.meta) parts.push(`Meta: ${tzState.meta}`);
     if (tzState.sortStat) {
       parts.push(`Sort: ${tzState.sortStat} ${tzState.sortDir === "asc" ? "↑" : "↓"}`);
     }
@@ -508,23 +579,47 @@ export function createTierZooController({
         </div>`
       : "";
 
-    const serverChips = (b.servers || []).length
-      ? `<div class="related-people-chips">
+    const isUsefulTax = (v) => v && v !== "?" && v.toLowerCase() !== "varies";
+    const chipBoxes = [];
+    if (b.timePeriod && isUsefulTax(b.timePeriod)) {
+      chipBoxes.push(`<div class="related-cat-box tz-info-box">
+        <div class="related-cat-btn tz-chip-label">Meta</div>
+        <div class="related-people-chips">
+          <button type="button" class="person-chip" data-tz-meta="${esc(b.timePeriod)}">${esc(b.timePeriod)}</button>
+        </div>
+      </div>`);
+    }
+    if (b.order && isUsefulTax(b.order)) {
+      chipBoxes.push(`<div class="related-cat-box tz-info-box">
+        <div class="related-cat-btn tz-chip-label">Order</div>
+        <div class="related-people-chips">
+          <button type="button" class="person-chip" data-tz-order="${esc(b.order)}">${esc(b.order)}</button>
+        </div>
+      </div>`);
+    }
+    if (b.family && isUsefulTax(b.family)) {
+      chipBoxes.push(`<div class="related-cat-box tz-info-box">
+        <div class="related-cat-btn tz-chip-label">Family</div>
+        <div class="related-people-chips">
+          <button type="button" class="person-chip" data-tz-family="${esc(b.family)}">${esc(b.family)}</button>
+        </div>
+      </div>`);
+    }
+    if ((b.servers || []).length) {
+      chipBoxes.push(`<div class="related-cat-box tz-info-box">
+        <div class="related-cat-btn tz-chip-label">Biomes</div>
+        <div class="related-people-chips">
           ${b.servers
             .map((s) => `<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`)
             .join("")}
-        </div>`
+        </div>
+      </div>`);
+    }
+    const serverChips = chipBoxes.length
+      ? `<div class="related-cat-list">${chipBoxes.join("")}</div>`
       : "";
 
-    const metaBits = [
-      b.tierNote ? `Rank: ${b.tierNote}` : "",
-      b.timePeriod ? `Meta: ${b.timePeriod}` : "",
-      b.order ? `Order: ${b.order}` : "",
-      b.family ? `Family: ${b.family}` : "",
-    ]
-      .filter(Boolean)
-      .map((line) => `<div class="tz-meta-line">${esc(line)}</div>`)
-      .join("");
+    const metaBits = b.tierNote ? `<div class="tz-meta-line">${esc(`Rank: ${b.tierNote}`)}</div>` : "";
 
     const activeStatMeta = tzState.sortStat
       ? STAT_META.find((m) => m.key === tzState.sortStat)
@@ -611,7 +706,12 @@ export function createTierZooController({
         pushStack();
         tzState.group = gBtn.dataset.tzGroup;
         tzState.tier = ALL_TIERS;
-        tzState.server = ALL_SERVERS;
+        tzState.order = "";
+        tzState.family = "";
+        tzState.meta = "";
+        tzState.query = "";
+        if (searchInput) searchInput.value = "";
+        if (searchClear) searchClear.hidden = true;
         expandedId = null;
         renderLimit = 120;
         renderAll();
@@ -623,8 +723,75 @@ export function createTierZooController({
         e.stopPropagation();
         pushStack();
         tzState.server = sBtn.dataset.tzServer;
+        tzState.subServer = "";
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.order = "";
+        tzState.family = "";
+        tzState.meta = "";
+        tzState.query = "";
+        if (searchInput) searchInput.value = "";
+        if (searchClear) searchClear.hidden = true;
+        expandedId = null;
+        renderLimit = 120;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const oBtn = e.target.closest("[data-tz-order]");
+      if (oBtn) {
+        e.stopPropagation();
+        pushStack();
+        tzState.order = oBtn.dataset.tzOrder;
+        tzState.family = "";
+        tzState.meta = "";
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        tzState.server = ALL_SERVERS;
+        tzState.subServer = "";
+        tzState.query = "";
+        if (searchInput) searchInput.value = "";
+        if (searchClear) searchClear.hidden = true;
+        expandedId = null;
+        renderLimit = 120;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const fBtn = e.target.closest("[data-tz-family]");
+      if (fBtn) {
+        e.stopPropagation();
+        pushStack();
+        tzState.family = fBtn.dataset.tzFamily;
+        tzState.order = "";
+        tzState.meta = "";
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        tzState.server = ALL_SERVERS;
+        tzState.subServer = "";
+        tzState.query = "";
+        if (searchInput) searchInput.value = "";
+        if (searchClear) searchClear.hidden = true;
+        expandedId = null;
+        renderLimit = 120;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const mBtn = e.target.closest("[data-tz-meta]");
+      if (mBtn) {
+        e.stopPropagation();
+        pushStack();
+        tzState.meta = mBtn.dataset.tzMeta;
+        tzState.order = "";
+        tzState.family = "";
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        tzState.server = ALL_SERVERS;
+        tzState.subServer = "";
+        tzState.query = "";
+        if (searchInput) searchInput.value = "";
+        if (searchClear) searchClear.hidden = true;
         expandedId = null;
         renderLimit = 120;
         renderAll();
@@ -732,7 +899,10 @@ export function createTierZooController({
     if (tzState.tier !== ALL_TIERS) p.set("tier", tzState.tier);
     if (tzState.group !== ALL_GROUPS) p.set("class", tzState.group);
     if (tzState.server !== ALL_SERVERS) p.set("server", tzState.server);
-    if (tzState.sTierOnly) p.set("s", "1");
+    if (tzState.subServer) p.set("sub", tzState.subServer);
+    if (tzState.order) p.set("order", tzState.order);
+    if (tzState.family) p.set("family", tzState.family);
+    if (tzState.meta) p.set("meta", tzState.meta);
     if (tzState.sortStat) {
       p.set("sort", tzState.sortStat);
       p.set("dir", tzState.sortDir);
@@ -745,13 +915,17 @@ export function createTierZooController({
     tzState.tier = params.get("tier") || ALL_TIERS;
     tzState.group = params.get("class") || ALL_GROUPS;
     tzState.server = params.get("server") || ALL_SERVERS;
-    tzState.sTierOnly = params.get("s") === "1";
+    tzState.subServer = params.get("sub") || "";
+    tzState.order = params.get("order") || "";
+    tzState.family = params.get("family") || "";
+    tzState.meta = params.get("meta") || "";
+    tzState.sTierOnly = false;
     tzState.sortStat = params.get("sort") || "";
     tzState.sortDir = params.get("dir") === "asc" ? "asc" : "desc";
     tzState.query = params.get("q") || "";
     if (searchInput) searchInput.value = tzState.query;
     if (searchClear) searchClear.hidden = !tzState.query;
-    if (sTierToggle) sTierToggle.checked = tzState.sTierOnly;
+    if (sTierToggle) sTierToggle.checked = false;
     syncSortControls();
   }
 
@@ -761,6 +935,10 @@ export function createTierZooController({
     tzState.tier = ALL_TIERS;
     tzState.group = ALL_GROUPS;
     tzState.server = ALL_SERVERS;
+    tzState.subServer = "";
+    tzState.order = "";
+    tzState.family = "";
+    tzState.meta = "";
     tzState.sTierOnly = false;
     tzState.sortStat = "";
     tzState.sortDir = "desc";
