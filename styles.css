@@ -461,6 +461,10 @@
 
 .tz-sort-pill {
   flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-height: 30px;
   padding: 4px 8px;
   border-radius: 8px;
@@ -526,8 +530,15 @@
   padding: 3px 6px !important;
 }
 
+.tz-pill-icon {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
 .tz-mini-bars {
-  width: 68px;
+  width: 70px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -539,20 +550,25 @@
 
 .tz-mini-row {
   display: grid;
-  grid-template-columns: 11px 1fr;
+  grid-template-columns: 12px 1fr;
   align-items: center;
   gap: 4px;
 }
 
 .tz-mini-icon {
-  font-size: 0.56rem;
-  line-height: 1;
-  text-align: center;
+  width: 11px;
+  height: 11px;
+  image-rendering: pixelated;
+  display: block;
 }
 
 .tz-stat-icon {
-  font-size: 0.72rem;
-  margin-right: 3px;
+  width: 15px;
+  height: 15px;
+  image-rendering: pixelated;
+  vertical-align: middle;
+  margin-right: 4px;
+  flex-shrink: 0;
 }
 
 .tz-mini-track {
@@ -586,12 +602,14 @@
 
 .tz-stat-row {
   display: grid;
-  grid-template-columns: 48px 1fr 34px;
+  grid-template-columns: 54px 1fr 34px;
   align-items: center;
   gap: 8px;
 }
 
 .tz-stat-key {
+  display: inline-flex;
+  align-items: center;
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.06em;

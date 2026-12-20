@@ -15,13 +15,17 @@ const TIER_COLORS = {
 };
 
 const STAT_META = [
-  { key: "INT", icon: "🧠", label: "Intelligence", cls: "stat-int" },
-  { key: "PWR", icon: "💪", label: "Power", cls: "stat-pwr" },
-  { key: "DEF", icon: "🛡", label: "Defense", cls: "stat-def" },
-  { key: "MBL", icon: "⚡", label: "Mobility", cls: "stat-mbl" },
-  { key: "HP",  icon: "❤", label: "Health", cls: "stat-hp" },
-  { key: "STL", icon: "👁", label: "Stealth", cls: "stat-stl" },
+  { key: "INT", icon: "./icons/tz-int.png", label: "Intelligence", cls: "stat-int" },
+  { key: "PWR", icon: "./icons/tz-pwr.png", label: "Power", cls: "stat-pwr" },
+  { key: "DEF", icon: "./icons/tz-def.png", label: "Defense", cls: "stat-def" },
+  { key: "MBL", icon: "./icons/tz-mbl.png", label: "Mobility", cls: "stat-mbl" },
+  { key: "HP",  icon: "./icons/tz-hp.png", label: "Health", cls: "stat-hp" },
+  { key: "STL", icon: "./icons/tz-stl.png", label: "Stealth", cls: "stat-stl" },
 ];
+
+function statIconImg(m, cls = "tz-stat-icon") {
+  return `<img class="${cls}" src="${m.icon}" alt="" aria-hidden="true" />`;
+}
 
 function esc(str) {
   return String(str ?? "")
@@ -428,9 +432,9 @@ export function createTierZooController({
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `tz-sort-pill tz-sort-${m.key.toLowerCase()}${isActive ? " active" : ""}`;
-      btn.textContent = isActive
-        ? `${m.icon} ${m.key} ${tzState.sortDir === "asc" ? "↑" : "↓"}`
-        : `${m.icon} ${m.key}`;
+      btn.innerHTML = `${statIconImg(m, "tz-pill-icon")}<span>${
+        isActive ? `${m.key} ${tzState.sortDir === "asc" ? "↑" : "↓"}` : m.key
+      }</span>`;
       btn.addEventListener("click", () => {
         if (tzState.sortStat === m.key) {
           tzState.sortDir = tzState.sortDir === "asc" ? "desc" : "asc";
@@ -484,7 +488,7 @@ export function createTierZooController({
             .map((m) => {
               const v = Number(b.stats[m.key]);
               return `<div class="tz-stat-row">
-                <span class="tz-stat-key"><span class="tz-stat-icon" aria-hidden="true">${m.icon}</span>${m.key}</span>
+                <span class="tz-stat-key">${statIconImg(m, "tz-stat-icon")}${m.key}</span>
                 <div class="tz-stat-track"><div class="tz-stat-fill ${m.cls}" style="width:${Math.min(100, Math.max(2, v))}%"></div></div>
                 <span class="tz-stat-val">${v}</span>
               </div>`;
@@ -518,7 +522,7 @@ export function createTierZooController({
       activeStatMeta && b.stats && b.stats[activeStatMeta.key] != null
         ? `<div class="tz-preview-stat">
             <div class="tz-stat-row">
-              <span class="tz-stat-key"><span class="tz-stat-icon" aria-hidden="true">${activeStatMeta.icon}</span>${activeStatMeta.key}</span>
+              <span class="tz-stat-key">${statIconImg(activeStatMeta, "tz-stat-icon")}${activeStatMeta.key}</span>
               <div class="tz-stat-track"><div class="tz-stat-fill ${activeStatMeta.cls}" style="width:${Math.min(100, Math.max(2, Number(b.stats[activeStatMeta.key])))}%"></div></div>
               <span class="tz-stat-val">${Number(b.stats[activeStatMeta.key])}</span>
             </div>
@@ -531,7 +535,7 @@ export function createTierZooController({
             ${STAT_META.filter((m) => b.stats && b.stats[m.key] != null)
               .map((m) => {
                 const v = Math.min(100, Math.max(4, Number(b.stats[m.key])));
-                return `<div class="tz-mini-row"><span class="tz-mini-icon">${m.icon}</span><div class="tz-mini-track"><div class="tz-stat-fill ${m.cls}" style="width:${v}%"></div></div></div>`;
+                return `<div class="tz-mini-row">${statIconImg(m, "tz-mini-icon")}<div class="tz-mini-track"><div class="tz-stat-fill ${m.cls}" style="width:${v}%"></div></div></div>`;
               })
               .join("")}
           </div>`
