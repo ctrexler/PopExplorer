@@ -282,6 +282,7 @@ export function createTierZooController({
       }
     }
     const servers = [...srvCounts.entries()]
+      .filter(([s]) => s !== "Worldwide")
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([s]) => s);
 
@@ -332,7 +333,7 @@ export function createTierZooController({
     card.style.animationDelay = `${Math.min(delayIndex, 10) * 28}ms`;
 
     const imgHtml = b.image
-      ? `<img class="card-poster tz-thumb" src="${esc(b.image)}" alt="${esc(b.name)}" data-action="poster" data-poster-path="${esc(b.image)}" data-poster-title="${esc(b.name)}" loading="lazy" decoding="async" onerror="var s=document.createElement('span');s.className='card-poster-placeholder tz-thumb';s.setAttribute('aria-hidden','true');this.replaceWith(s);" />`
+      ? `<img class="card-poster tz-thumb" src="${esc(b.image)}" alt="${esc(b.name)}" referrerpolicy="no-referrer" data-action="poster" data-poster-path="${esc(b.image)}" data-poster-title="${esc(b.name)}" loading="lazy" decoding="async" onerror="var s=document.createElement('span');s.className='card-poster-placeholder tz-thumb';s.setAttribute('aria-hidden','true');this.replaceWith(s);" />`
       : `<span class="card-poster-placeholder tz-thumb" aria-hidden="true"></span>`;
 
     const subParts = [b.group];
