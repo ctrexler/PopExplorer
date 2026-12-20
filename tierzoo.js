@@ -2,6 +2,8 @@ const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "F", "Unranked"];
 const ALL_TIERS = "All Tiers";
 const ALL_GROUPS = "All Classes";
 const ALL_SERVERS = "All Servers";
+const SERVER_GROUPS = ["North America", "South America", "Africa", "Asia", "Europe", "Australia / Oceania", "Polar"];
+const BIOME_GROUPS = ["Ocean", "Freshwater", "Island", "Rainforest / Jungle", "Savanna / Plains", "Urban / City", "Forest / Woodland", "Mountains / Alpine", "Desert / Arid"];
 
 const TIER_COLORS = {
   "S+": "tier-sp",
@@ -102,7 +104,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220e");
+    const res = await fetch("./tierzoo-data.json?v=20261220g");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -364,11 +366,6 @@ export function createTierZooController({
         m.set(sub, (m.get(sub) || 0) + 1);
       }
     }
-    const servers = [...srvCounts.entries()]
-      .filter(([s]) => s !== "Worldwide")
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([s]) => s);
-
     serverRail.innerHTML = "";
     const allSrvBtn = document.createElement("button");
     allSrvBtn.type = "button";
@@ -383,43 +380,57 @@ export function createTierZooController({
     });
     serverRail.appendChild(allSrvBtn);
 
-    for (const s of servers) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const isSelected = tzState.server === s;
-      const subs = subMap.has(s)
-        ? [...subMap.get(s).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k)
-        : [];
-      btn.className = `pill${isSelected && !tzState.subServer ? " active" : ""}`;
-      btn.textContent = subs.length ? `${s} ${isSelected ? "▾" : "▸"}` : s;
-      btn.addEventListener("click", () => {
-        tzState.server = s;
-        tzState.subServer = "";
-        renderLimit = 120;
-        expandedId = null;
-        renderAll();
-      });
-      serverRail.appendChild(btn);
+    const appendServerSection = (heading, namesList) => {
+      const present = namesList.filter((n) => (srvCounts.get(n) || 0) > 0);
+      if (!present.length) return;
+      const hdr = document.createElement("div");
+      hdr.className = "ceremony-divider";
+      hdr.textContent = heading;
+      serverRail.appendChild(hdr);
+      for (const s of present) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isSelected = tzState.server === s;
+        const subs = subMap.has(s)
+          ? [...subMap.get(s).entries()]
+              .filter(([, cnt]) => cnt >= 5)
+              .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+              .map(([k]) => k)
+          : [];
+        btn.className = `pill${isSelected && !tzState.subServer ? " active" : ""}`;
+        btn.textContent = subs.length ? `${s} ${isSelected ? "▾" : "▸"}` : s;
+        btn.addEventListener("click", () => {
+          tzState.server = s;
+          tzState.subServer = "";
+          renderLimit = 120;
+          expandedId = null;
+          renderAll();
+        });
+        serverRail.appendChild(btn);
 
-      if (isSelected && subs.length) {
-        const subWrap = document.createElement("div");
-        subWrap.className = "tz-subserver-list";
-        for (const sub of subs) {
-          const sBtn = document.createElement("button");
-          sBtn.type = "button";
-          sBtn.className = `pill tz-subserver-pill${tzState.subServer === sub ? " active" : ""}`;
-          sBtn.textContent = sub;
-          sBtn.addEventListener("click", () => {
-            tzState.subServer = tzState.subServer === sub ? "" : sub;
-            renderLimit = 120;
-            expandedId = null;
-            renderAll();
-          });
-          subWrap.appendChild(sBtn);
+        if (isSelected && subs.length) {
+          const subWrap = document.createElement("div");
+          subWrap.className = "tz-subserver-list";
+          for (const sub of subs) {
+            const sBtn = document.createElement("button");
+            sBtn.type = "button";
+            sBtn.className = `pill tz-subserver-pill${tzState.subServer === sub ? " active" : ""}`;
+            sBtn.textContent = sub;
+            sBtn.addEventListener("click", () => {
+              tzState.subServer = tzState.subServer === sub ? "" : sub;
+              renderLimit = 120;
+              expandedId = null;
+              renderAll();
+            });
+            subWrap.appendChild(sBtn);
+          }
+          serverRail.appendChild(subWrap);
         }
-        serverRail.appendChild(subWrap);
       }
-    }
+    };
+
+    appendServerSection("Servers", SERVER_GROUPS);
+    appendServerSection("Biomes", BIOME_GROUPS);
   }
 
   function syncSortControls() {

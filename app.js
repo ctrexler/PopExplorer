@@ -1,5 +1,5 @@
 import { createTriviaController } from "./trivia.js?v=20261219w";
-import { createTierZooController } from "./tierzoo.js?v=20261220f";
+import { createTierZooController } from "./tierzoo.js?v=20261220g";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
