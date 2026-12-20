@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261219v" />
+  <link rel="stylesheet" href="./styles.css?v=20261219w" />
 </head>
 <body>
   <div class="app-shell">
@@ -63,8 +63,9 @@
             <div id="brand-switch-dropdown" class="brand-switch-dropdown" hidden>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="home">⌂ PopExplorer Home</button>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="oscars">★ Oscar Explorer</button>
-              <button type="button" class="header-menu-item brand-opt" data-show-opt="gameawards">◆ Game Awards Explorer</button>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="emmys">✦ Emmy Explorer</button>
+              <button type="button" class="header-menu-item brand-opt" data-show-opt="gameawards">◆ Game Awards Explorer</button>
+              <button type="button" class="header-menu-item brand-opt" data-show-opt="tierzoo">🐾 TierZoo Explorer</button>
             </div>
           </div>
         </div>
@@ -86,7 +87,7 @@
             <button id="share-btn" class="trivia-nav-btn share-btn" type="button" aria-label="Share or copy link" title="Share / copy link">↗</button>
             <label class="winners-check trivia-nav-btn">
               <input id="winners-toggle" type="checkbox" />
-              <span>Winners Only</span>
+              <span id="winners-toggle-label">Winners Only</span>
             </label>
           </div>
         </div>
@@ -109,6 +110,7 @@
         <p class="landing-subtitle">Browse winners, nominees, posters, and credits across film, gaming, and television.</p>
       </div>
       <div class="landing-grid">
+        <div class="landing-group-label">Awards Ceremonies</div>
         <button type="button" class="landing-card landing-card-oscars" data-show-opt="oscars">
           <span class="landing-badge" aria-hidden="true">★</span>
           <div class="landing-card-body">
@@ -135,6 +137,17 @@
             <h2>Game Awards Explorer</h2>
             <p>The Game Awards &amp; Spike VGA • 2003–2026</p>
             <span class="landing-meta">24 ceremonies • Box art &amp; studio logos</span>
+          </div>
+          <span class="landing-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <div class="landing-group-label landing-group-other">Other</div>
+        <button type="button" class="landing-card landing-card-tierzoo" data-show-opt="tierzoo">
+          <span class="landing-badge" aria-hidden="true">🐾</span>
+          <div class="landing-card-body">
+            <h2>TierZoo Explorer</h2>
+            <p>Animal Builds &amp; Tier Lists • S+ to F</p>
+            <span class="landing-meta">RPG stat bars, classes &amp; servers</span>
           </div>
           <span class="landing-arrow" aria-hidden="true">→</span>
         </button>
@@ -171,7 +184,7 @@
       </div>
     </div>
 
-    <div class="drawer-body">
+    <div id="awards-drawer-body" class="drawer-body">
       <div class="drawer-columns">
         <div id="decade-section" class="wheel-col">
           <div class="wheel-col-label">
@@ -246,6 +259,7 @@
         </div>
       </div>
     </div>
+    <div id="tz-drawer-body" class="drawer-body" hidden></div>
   </aside>
 
   <!-- About Dialog -->
@@ -266,6 +280,6 @@
     <div id="poster-lightbox-caption" class="poster-lightbox-caption"></div>
   </div>
 
-  <script type="module" src="./app.js?v=20261219v"></script>
+  <script type="module" src="./app.js?v=20261219w"></script>
 </body>
 </html>

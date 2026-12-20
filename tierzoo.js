@@ -1,0 +1,530 @@
+const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "F", "Unranked"];
+const ALL_TIERS = "All Tiers";
+const ALL_GROUPS = "All Classes";
+const ALL_SERVERS = "All Servers";
+
+const TIER_COLORS = {
+  "S+": "tier-sp",
+  S: "tier-s",
+  A: "tier-a",
+  B: "tier-b",
+  C: "tier-c",
+  D: "tier-d",
+  F: "tier-f",
+  Unranked: "tier-u",
+};
+
+const STAT_META = [
+  { key: "INT", label: "Intelligence", cls: "stat-int" },
+  { key: "PWR", label: "Power", cls: "stat-pwr" },
+  { key: "DEF", label: "Defense", cls: "stat-def" },
+  { key: "MBL", label: "Mobility", cls: "stat-mbl" },
+  { key: "HP", label: "Health", cls: "stat-hp" },
+  { key: "STL", label: "Stealth", cls: "stat-stl" },
+];
+
+function esc(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function tierClass(tier) {
+  return TIER_COLORS[tier] || "tier-u";
+}
+
+function tierLabel(tier) {
+  return tier === "Unranked" ? "Unranked" : `${tier} Tier`;
+}
+
+export function createTierZooController({
+  stage,
+  controls,
+  drawerBody,
+  summaryEl,
+  resultCountEl,
+  sTierToggle,
+  backBtn,
+  onOpenLightbox,
+  onSyncSticky,
+  onHashChange,
+}) {
+  let builds = [];
+  let loaded = false;
+  let expandedId = null;
+  let renderLimit = 120;
+  let navStack = [];
+
+  const tzState = {
+    tier: ALL_TIERS,
+    group: ALL_GROUPS,
+    server: ALL_SERVERS,
+    sTierOnly: false,
+    query: "",
+  };
+
+  let tierRail = null;
+  let groupRail = null;
+  let serverRail = null;
+  let searchInput = null;
+  let searchClear = null;
+  let mounted = false;
+
+  async function ensureLoaded() {
+    if (loaded) return;
+    stage.innerHTML = Array.from({ length: 5 })
+      .map(
+        () => `
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skeleton-row" style="justify-content:space-between;">
+            <div class="skeleton-bar" style="width:90px;height:20px;"></div>
+            <div class="skeleton-bar" style="width:68px;height:18px;border-radius:999px;"></div>
+          </div>
+          <div class="skeleton-row">
+            <div class="skeleton-poster" style="width:56px;height:56px;border-radius:10px;"></div>
+            <div class="skeleton-lines">
+              <div class="skeleton-bar" style="width:62%;height:16px;"></div>
+              <div class="skeleton-bar" style="width:42%;"></div>
+            </div>
+          </div>
+        </div>`
+      )
+      .join("");
+    const res = await fetch("./tierzoo-data.json?v=20261219w");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const payload = await res.json();
+    builds = Array.isArray(payload.builds) ? payload.builds : [];
+    loaded = true;
+  }
+
+  function pushStack() {
+    navStack.push({ ...tzState, scrollY: window.scrollY });
+    if (backBtn) backBtn.hidden = false;
+    try {
+      window.history.pushState({ popExplorer: true, kind: "tz-nav" }, "");
+    } catch {}
+  }
+
+  function goBack() {
+    const prev = navStack.pop();
+    if (backBtn) backBtn.hidden = navStack.length === 0;
+    if (!prev) return false;
+    tzState.tier = prev.tier;
+    tzState.group = prev.group;
+    tzState.server = prev.server;
+    tzState.sTierOnly = prev.sTierOnly;
+    tzState.query = prev.query;
+    if (searchInput) searchInput.value = tzState.query;
+    if (searchClear) searchClear.hidden = !tzState.query;
+    if (sTierToggle) sTierToggle.checked = tzState.sTierOnly;
+    expandedId = null;
+    renderAll();
+    window.scrollTo({ top: prev.scrollY || 0, behavior: "auto" });
+    return true;
+  }
+
+  function getFiltered() {
+    const q = tzState.query.trim().toLowerCase();
+    return builds.filter((b) => {
+      if (tzState.sTierOnly && b.tier !== "S+" && b.tier !== "S") return false;
+      if (tzState.tier !== ALL_TIERS && b.tier !== tzState.tier) return false;
+      if (tzState.group !== ALL_GROUPS && b.group !== tzState.group) return false;
+      if (tzState.server !== ALL_SERVERS && !(b.servers || []).includes(tzState.server)) return false;
+      if (q) {
+        const hay = `${b.name} ${b.group} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.summary || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function mountDrawer() {
+    if (mounted) return;
+    mounted = true;
+    drawerBody.innerHTML = `
+      <div class="drawer-columns">
+        <div class="wheel-col">
+          <div class="wheel-col-label"><span>Tier</span></div>
+          <div id="tz-tier-rail" class="drawer-list" role="tablist" aria-label="Tiers"></div>
+        </div>
+        <div class="wheel-col">
+          <div class="wheel-col-label"><span>Class</span></div>
+          <div id="tz-group-rail" class="drawer-list" role="tablist" aria-label="Classes"></div>
+        </div>
+        <div class="wheel-col wheel-col-wide">
+          <div class="wheel-col-label"><span>Server</span></div>
+          <div id="tz-server-rail" class="drawer-list" role="tablist" aria-label="Servers"></div>
+        </div>
+      </div>
+      <div class="drawer-extras">
+        <div class="search-wrap">
+          <form id="tz-search-form" class="toolbar">
+            <label class="search-box">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input id="tz-search-input" type="search" placeholder="Search build, class, or server…" autocomplete="off" />
+              <button id="tz-search-clear" class="search-clear-btn" type="button" hidden>Clear Search</button>
+            </label>
+            <button class="search-submit-btn" type="submit">Search</button>
+          </form>
+        </div>
+      </div>
+    `;
+    tierRail = drawerBody.querySelector("#tz-tier-rail");
+    groupRail = drawerBody.querySelector("#tz-group-rail");
+    serverRail = drawerBody.querySelector("#tz-server-rail");
+    searchInput = drawerBody.querySelector("#tz-search-input");
+    searchClear = drawerBody.querySelector("#tz-search-clear");
+
+    drawerBody.querySelector("#tz-search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      pushStack();
+      tzState.query = searchInput.value.trim();
+      searchClear.hidden = !tzState.query;
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
+    searchInput.addEventListener("input", () => {
+      searchClear.hidden = !searchInput.value.trim();
+    });
+    searchClear.addEventListener("click", () => {
+      searchInput.value = "";
+      searchClear.hidden = true;
+      tzState.query = "";
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
+  }
+
+  function renderRails() {
+    if (!tierRail || !groupRail || !serverRail) return;
+
+    const availableTiers = TIER_ORDER.filter((t) => builds.some((b) => b.tier === t));
+    tierRail.innerHTML = "";
+    for (const t of [ALL_TIERS, ...availableTiers]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const cls = t === ALL_TIERS ? "" : ` tz-pill-${tierClass(t)}`;
+      btn.className = `pill${cls}${tzState.tier === t ? " active" : ""}`;
+      btn.textContent = t;
+      btn.addEventListener("click", () => {
+        tzState.tier = t;
+        renderLimit = 120;
+        expandedId = null;
+        renderAll();
+      });
+      tierRail.appendChild(btn);
+    }
+
+    const groups = [...new Set(builds.map((b) => b.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    groupRail.innerHTML = "";
+    for (const g of [ALL_GROUPS, ...groups]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `pill${tzState.group === g ? " active" : ""}`;
+      btn.textContent = g;
+      btn.addEventListener("click", () => {
+        tzState.group = g;
+        renderLimit = 120;
+        expandedId = null;
+        renderAll();
+      });
+      groupRail.appendChild(btn);
+    }
+
+    const srvCounts = new Map();
+    for (const b of builds) {
+      for (const s of b.servers || []) {
+        srvCounts.set(s, (srvCounts.get(s) || 0) + 1);
+      }
+    }
+    const servers = [...srvCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([s]) => s);
+
+    serverRail.innerHTML = "";
+    for (const s of [ALL_SERVERS, ...servers]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `pill${tzState.server === s ? " active" : ""}`;
+      btn.textContent = s;
+      btn.addEventListener("click", () => {
+        tzState.server = s;
+        renderLimit = 120;
+        expandedId = null;
+        renderAll();
+      });
+      serverRail.appendChild(btn);
+    }
+  }
+
+  function renderSummary() {
+    if (!summaryEl) return;
+    const parts = [];
+    parts.push(tzState.sTierOnly ? "S / S+ Tier" : tzState.tier);
+    if (tzState.group !== ALL_GROUPS) parts.push(tzState.group);
+    if (tzState.server !== ALL_SERVERS) parts.push(tzState.server);
+    if (tzState.query) parts.push(`"${tzState.query}"`);
+    summaryEl.textContent = parts.join(" • ");
+  }
+
+  function buildCard(b, delayIndex) {
+    const isExpanded = expandedId === b.id;
+    const tCls = tierClass(b.tier);
+    const card = document.createElement("div");
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    card.className = `nominee-card tz-card ${tCls}${b.tier === "S+" || b.tier === "S" ? " winner" : ""}${isExpanded ? " expanded" : ""}`;
+    card.style.animationDelay = `${Math.min(delayIndex, 10) * 28}ms`;
+
+    const imgHtml = b.image
+      ? `<img class="card-poster tz-thumb" src="${esc(b.image)}" alt="${esc(b.name)}" data-action="poster" data-poster-path="${esc(b.image)}" data-poster-title="${esc(b.name)}" loading="lazy" decoding="async" onerror="var s=document.createElement('span');s.className='card-poster-placeholder tz-thumb';s.setAttribute('aria-hidden','true');this.replaceWith(s);" />`
+      : `<span class="card-poster-placeholder tz-thumb" aria-hidden="true"></span>`;
+
+    const subParts = [b.group];
+    if (b.servers && b.servers.length) subParts.push(b.servers[0]);
+    const subText = subParts.filter(Boolean).join(" • ");
+
+    const statsEntries = STAT_META.filter((m) => b.stats && b.stats[m.key] != null);
+    const statsHtml = statsEntries.length
+      ? `<div class="tz-stats-grid">
+          ${statsEntries
+            .map((m) => {
+              const v = Number(b.stats[m.key]);
+              return `<div class="tz-stat-row">
+                <span class="tz-stat-key">${m.key}</span>
+                <div class="tz-stat-track"><div class="tz-stat-fill ${m.cls}" style="width:${Math.min(100, Math.max(2, v))}%"></div></div>
+                <span class="tz-stat-val">${v}</span>
+              </div>`;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+    const serverChips = (b.servers || []).length
+      ? `<div class="related-people-chips">
+          ${b.servers
+            .map((s) => `<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`)
+            .join("")}
+        </div>`
+      : "";
+
+    const metaBits = [
+      b.tierNote ? `Rank: ${b.tierNote}` : "",
+      b.timePeriod ? `Meta: ${b.timePeriod}` : "",
+      b.order ? `Order: ${b.order}` : "",
+      b.family ? `Family: ${b.family}` : "",
+    ]
+      .filter(Boolean)
+      .map((line) => `<div class="tz-meta-line">${esc(line)}</div>`)
+      .join("");
+
+    card.innerHTML = `
+      <div class="card-eyebrow">
+        <button type="button" class="card-year" data-tz-group="${esc(b.group)}">${esc(b.group)}</button>
+        <span class="badge tz-badge ${tCls}">${esc(b.tier === "Unranked" ? "Unranked" : `${b.tier} Tier`)}</span>
+      </div>
+      <div class="card-top">
+        <div class="card-top-main">
+          ${imgHtml}
+          <div style="min-width:0;">
+            <h3 class="card-title">${esc(b.name)}</h3>
+            ${subText ? `<p class="card-sub">${esc(subText)}</p>` : ""}
+          </div>
+        </div>
+      </div>
+      <div class="card-details">
+        <div class="card-details-inner">
+          <div class="card-details-content">
+            ${statsHtml}
+            ${b.summary ? `<div class="tz-summary">${esc(b.summary)}</div>` : ""}
+            ${metaBits}
+            ${serverChips}
+            <div class="detail-label-row">
+              <span class="detail-label">${esc(b.group)} Build</span>
+              ${b.wikiUrl ? `<a class="view-full-link" href="${esc(b.wikiUrl)}" target="_blank" rel="noopener" data-action="external">Open Wiki page ↗</a>` : ""}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const toggle = () => {
+      const willExpand = expandedId !== b.id;
+      for (const open of stage.querySelectorAll(".nominee-card.expanded")) {
+        open.classList.remove("expanded");
+      }
+      expandedId = willExpand ? b.id : null;
+      if (willExpand) card.classList.add("expanded");
+    };
+
+    card.addEventListener("click", (e) => {
+      const ext = e.target.closest('[data-action="external"]');
+      if (ext) {
+        e.stopPropagation();
+        return;
+      }
+      const poster = e.target.closest('[data-action="poster"]');
+      if (poster) {
+        e.stopPropagation();
+        onOpenLightbox?.(poster, poster.dataset.posterPath || "", poster.dataset.posterTitle || "");
+        return;
+      }
+      const gBtn = e.target.closest("[data-tz-group]");
+      if (gBtn) {
+        e.stopPropagation();
+        pushStack();
+        tzState.group = gBtn.dataset.tzGroup;
+        tzState.tier = ALL_TIERS;
+        tzState.server = ALL_SERVERS;
+        expandedId = null;
+        renderLimit = 120;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const sBtn = e.target.closest("[data-tz-server]");
+      if (sBtn) {
+        e.stopPropagation();
+        pushStack();
+        tzState.server = sBtn.dataset.tzServer;
+        tzState.tier = ALL_TIERS;
+        tzState.group = ALL_GROUPS;
+        expandedId = null;
+        renderLimit = 120;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      toggle();
+    });
+
+    return card;
+  }
+
+  function renderStage() {
+    const filtered = getFiltered();
+    if (resultCountEl) {
+      resultCountEl.textContent = `${filtered.length} ${filtered.length === 1 ? "build" : "builds"}`;
+    }
+    stage.innerHTML = "";
+
+    if (!filtered.length) {
+      stage.innerHTML = `<div class="status-box">No matching TierZoo builds found.</div>`;
+      return;
+    }
+
+    const byTier = new Map();
+    for (const b of filtered) {
+      if (!byTier.has(b.tier)) byTier.set(b.tier, []);
+      byTier.get(b.tier).push(b);
+    }
+
+    let count = 0;
+    for (const tier of TIER_ORDER) {
+      const list = byTier.get(tier);
+      if (!list || !list.length) continue;
+      if (count >= renderLimit) break;
+
+      const sec = document.createElement("section");
+      sec.className = "results-section has-banner";
+      const banner = document.createElement("div");
+      banner.className = `section-banner tz-tier-banner ${tierClass(tier)}`;
+      banner.innerHTML = `<span>${esc(tierLabel(tier))}</span><span class="section-banner-count">${list.length}</span>`;
+      sec.appendChild(banner);
+
+      for (const b of list) {
+        if (count >= renderLimit) break;
+        sec.appendChild(buildCard(b, count));
+        count++;
+      }
+      stage.appendChild(sec);
+    }
+
+    if (filtered.length > renderLimit) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "show-more-btn";
+      more.textContent = `Show ${Math.min(120, filtered.length - renderLimit)} more builds`;
+      more.addEventListener("click", () => {
+        renderLimit += 120;
+        renderStage();
+      });
+      stage.appendChild(more);
+    }
+
+    onSyncSticky?.();
+  }
+
+  function renderAll() {
+    renderRails();
+    renderSummary();
+    renderStage();
+    onHashChange?.();
+  }
+
+  function getHashParams() {
+    const p = new URLSearchParams();
+    if (tzState.tier !== ALL_TIERS) p.set("tier", tzState.tier);
+    if (tzState.group !== ALL_GROUPS) p.set("class", tzState.group);
+    if (tzState.server !== ALL_SERVERS) p.set("server", tzState.server);
+    if (tzState.sTierOnly) p.set("s", "1");
+    if (tzState.query) p.set("q", tzState.query);
+    return p;
+  }
+
+  function applyHashParams(params) {
+    tzState.tier = params.get("tier") || ALL_TIERS;
+    tzState.group = params.get("class") || ALL_GROUPS;
+    tzState.server = params.get("server") || ALL_SERVERS;
+    tzState.sTierOnly = params.get("s") === "1";
+    tzState.query = params.get("q") || "";
+    if (searchInput) searchInput.value = tzState.query;
+    if (searchClear) searchClear.hidden = !tzState.query;
+    if (sTierToggle) sTierToggle.checked = tzState.sTierOnly;
+  }
+
+  function reset() {
+    navStack = [];
+    if (backBtn) backBtn.hidden = true;
+    tzState.tier = ALL_TIERS;
+    tzState.group = ALL_GROUPS;
+    tzState.server = ALL_SERVERS;
+    tzState.sTierOnly = false;
+    tzState.query = "";
+    expandedId = null;
+    renderLimit = 120;
+    if (searchInput) searchInput.value = "";
+    if (searchClear) searchClear.hidden = true;
+    if (sTierToggle) sTierToggle.checked = false;
+    renderAll();
+  }
+
+  function clearFilters() {
+    reset();
+  }
+
+  function setSTierOnly(checked) {
+    tzState.sTierOnly = Boolean(checked);
+    expandedId = null;
+    renderLimit = 120;
+    renderAll();
+  }
+
+  return {
+    ensureLoaded,
+    mountDrawer,
+    renderAll,
+    reset,
+    clearFilters,
+    setSTierOnly,
+    goBack,
+    hasBackHistory: () => navStack.length > 0,
+    getHashParams,
+    applyHashParams,
+    getBuildCount: () => builds.length,
+  };
+}

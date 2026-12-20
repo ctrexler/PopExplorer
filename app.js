@@ -1,4 +1,5 @@
-import { createTriviaController } from "./trivia.js?v=20261219v";
+import { createTriviaController } from "./trivia.js?v=20261219w";
+import { createTierZooController } from "./tierzoo.js?v=20261219w";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -116,6 +117,9 @@ const els = {
   backBtn: document.getElementById("back-btn"),
   shareBtn: document.getElementById("share-btn"),
   winnersToggle: document.getElementById("winners-toggle"),
+  winnersToggleLabel: document.getElementById("winners-toggle-label"),
+  awardsDrawerBody: document.getElementById("awards-drawer-body"),
+  tzDrawerBody: document.getElementById("tz-drawer-body"),
   filtersPanel: document.getElementById("filters-panel"),
   dockBackdrop: document.getElementById("dock-backdrop"),
   filtersToggle: document.getElementById("filters-toggle"),
@@ -213,6 +217,10 @@ function isEmmyMode() {
 
 function isHomeMode() {
   return state.show === "home";
+}
+
+function isTierZooMode() {
+  return state.show === "tierzoo";
 }
 
 function getMediaUrl(pathOrId, size = "w92", isLogo = false) {
@@ -779,7 +787,7 @@ async function loadAllCeremonies() {
     oscarsDataset.ceremonies = [...mergedMap.values()].sort(
       (a, b) => b.year - a.year || b.id.localeCompare(a.id)
     );
-    if (isGameMode() || isEmmyMode() || isHomeMode()) return;
+    if (isGameMode() || isEmmyMode() || isTierZooMode() || isHomeMode()) return;
 
     state.ceremonies = oscarsDataset.ceremonies;
     buildSearchIndex();
@@ -1856,6 +1864,7 @@ function applySearch(query, { switchToAll = false, personName = "", searchMode =
 }
 
 function renderFiltersSummary() {
+  if (isTierZooMode()) return;
   const ceremonyText = state.sliderFiltering
     ? `${state.yearMin} – ${state.yearMax}`
     : state.selectedCeremonyId === ALL_DECADE_ID
@@ -1972,6 +1981,10 @@ function handleYearRangeInput(source) {
 }
 
 function clearSelections() {
+  if (isTierZooMode()) {
+    tierZoo.clearFilters();
+    return;
+  }
   state.sliderFiltering = false;
   state.yearMin = state.minBound;
   state.yearMax = state.maxBound;
@@ -2179,6 +2192,25 @@ function renderSearchDropdown(raw) {
         )
         .join("");
     }
+  } else if (isTierZooMode()) {
+    els.aboutTitle.textContent = "About TierZoo Explorer";
+    els.aboutBody.innerHTML = `
+      <p>
+        Browse animal "builds" from the <strong>Tier Zoo Wiki</strong> as an RPG-style database—ranked from <strong>S+</strong> down to <strong>F</strong> with stats, classes, and habitats.
+      </p>
+      <h3>Features</h3>
+      <ul>
+        <li><strong>Color-coded Tier list:</strong> Results stay grouped under sticky <em>S+</em> through <em>F</em> tier banners as you scroll.</li>
+        <li><strong>Filter by Tier, Class, or Server:</strong> Swap between habitats like <em>Ocean</em>, <em>Africa</em>, or <em>Rainforest</em>, or flip <strong>S-Tier Only</strong> right above the cards.</li>
+        <li><strong>RPG Stat Bars:</strong> Tap any card to see <strong>INT, PWR, DEF, MBL, HP,</strong> and <strong>STL</strong> bars, taxonomy details, and a direct link to the wiki page.</li>
+        <li><strong>Light &amp; Dark themes:</strong> Switch anytime from the menu, and share direct links to any filtered view.</li>
+      </ul>
+      <h3>Credits &amp; Sources</h3>
+      <ul>
+        <li><strong>Build data, stats &amp; images:</strong> <a href="https://tier-zoo.fandom.com/wiki/Tier_Zoo_Wiki" target="_blank" rel="noopener">Tier Zoo Fandom Wiki</a> (inspired by <a href="https://www.youtube.com/@TierZoo" target="_blank" rel="noopener">TierZoo</a> on YouTube).</li>
+        <li><strong>Built with AI:</strong> Vibe-coded by <strong>ctrexler</strong> using <strong>Google Antigravity</strong>.</li>
+      </ul>
+    `;
   } else if (isGameMode()) {
     if (movieMatches.length) {
       html += `<div class="dropdown-heading">Games</div>`;
@@ -2295,6 +2327,8 @@ function applyTheme(theme) {
       metaTheme.setAttribute("content", isLight ? "#eff4fb" : "#060913");
     } else if (isEmmyMode()) {
       metaTheme.setAttribute("content", isLight ? "#f1f8f5" : "#060e0b");
+    } else if (isTierZooMode()) {
+      metaTheme.setAttribute("content", isLight ? "#fbf6ec" : "#0f0d0a");
     } else {
       metaTheme.setAttribute("content", isLight ? "#f6f3ea" : "#0b0b10");
     }
@@ -2399,6 +2433,25 @@ function renderAboutContent() {
         <li><strong>Built with AI:</strong> Vibe-coded by <strong>ctrexler</strong> using <strong>Google Antigravity</strong>.</li>
       </ul>
     `;
+  } else if (isTierZooMode()) {
+    els.aboutTitle.textContent = "About TierZoo Explorer";
+    els.aboutBody.innerHTML = `
+      <p>
+        Browse animal "builds" from the <strong>Tier Zoo Wiki</strong> as an RPG-style database—ranked from <strong>S+</strong> down to <strong>F</strong> with stats, classes, and habitats.
+      </p>
+      <h3>Features</h3>
+      <ul>
+        <li><strong>Color-coded Tier list:</strong> Results stay grouped under sticky <em>S+</em> through <em>F</em> tier banners as you scroll.</li>
+        <li><strong>Filter by Tier, Class, or Server:</strong> Swap between habitats like <em>Ocean</em>, <em>Africa</em>, or <em>Rainforest</em>, or flip <strong>S-Tier Only</strong> right above the cards.</li>
+        <li><strong>RPG Stat Bars:</strong> Tap any card to see <strong>INT, PWR, DEF, MBL, HP,</strong> and <strong>STL</strong> bars, taxonomy details, and a direct link to the wiki page.</li>
+        <li><strong>Light &amp; Dark themes:</strong> Switch anytime from the menu, and share direct links to any filtered view.</li>
+      </ul>
+      <h3>Credits &amp; Sources</h3>
+      <ul>
+        <li><strong>Build data, stats &amp; images:</strong> <a href="https://tier-zoo.fandom.com/wiki/Tier_Zoo_Wiki" target="_blank" rel="noopener">Tier Zoo Fandom Wiki</a> (inspired by <a href="https://www.youtube.com/@TierZoo" target="_blank" rel="noopener">TierZoo</a> on YouTube).</li>
+        <li><strong>Built with AI:</strong> Vibe-coded by <strong>ctrexler</strong> using <strong>Google Antigravity</strong>.</li>
+      </ul>
+    `;
   } else if (isGameMode()) {
     els.aboutTitle.textContent = "About Game Awards Explorer";
     els.aboutBody.innerHTML = `
@@ -2466,6 +2519,11 @@ els.aboutDialog.addEventListener("click", (e) => {
 });
 
 function resetToDefault() {
+  if (isTierZooMode()) {
+    tierZoo.reset();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return Promise.resolve();
+  }
   if (inTriviaMode) {
     setTriviaMode(false);
   }
@@ -2632,6 +2690,10 @@ document.addEventListener("keydown", (e) => {
 });
 
 els.winnersToggle.addEventListener("change", () => {
+  if (isTierZooMode()) {
+    tierZoo.setSTierOnly(els.winnersToggle.checked);
+    return;
+  }
   setWinnersOnly(els.winnersToggle.checked);
   renderStage();
 });
@@ -2651,29 +2713,38 @@ function closeBrandSwitchMenu() {
 function updateBrandSwitchUI() {
   const game = isGameMode();
   const emmy = isEmmyMode();
+  const tz = isTierZooMode();
   const home = isHomeMode();
   document.documentElement.setAttribute("data-show", state.show);
   if (els.brandIcon) {
     if (home) {
       els.brandIcon.innerHTML = `<span class="pop-logo-stack" aria-hidden="true"><span class="pop-logo-row"><span class="pop-tile pop-tile-oscars">★</span></span><span class="pop-logo-row"><span class="pop-tile pop-tile-tga">◆</span><span class="pop-tile pop-tile-emmys">✦</span></span></span>`;
     } else {
-      els.brandIcon.textContent = game ? "◆" : emmy ? "✦" : "★";
+      els.brandIcon.textContent = tz ? "🐾" : game ? "◆" : emmy ? "✦" : "★";
     }
   }
   if (els.brandTitle) {
     els.brandTitle.textContent = home
       ? "PopExplorer"
-      : game
-        ? "Game Awards Explorer"
-        : emmy
-          ? "Emmy Explorer"
-          : "Oscar Explorer";
+      : tz
+        ? "TierZoo Explorer"
+        : game
+          ? "Game Awards Explorer"
+          : emmy
+            ? "Emmy Explorer"
+            : "Oscar Explorer";
   }
-  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy;
+  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy || tz;
   if (els.explorerControls) els.explorerControls.hidden = home || inTriviaMode;
   if (els.stage) els.stage.hidden = home || inTriviaMode;
   if (els.filtersToggle) els.filtersToggle.hidden = home || inTriviaMode;
   if (els.landingView) els.landingView.hidden = !home;
+  if (els.awardsDrawerBody) els.awardsDrawerBody.hidden = tz;
+  if (els.tzDrawerBody) els.tzDrawerBody.hidden = !tz;
+  if (els.winnersToggleLabel) els.winnersToggleLabel.textContent = tz ? "S-Tier Only" : "Winners Only";
+  if (els.filtersToggle) {
+    els.filtersToggle.textContent = tz ? "Filter Tier or Server" : "Change Time or Category";
+  }
   if (els.searchInput) {
     if (game) els.searchInput.placeholder = "Search game, studio, or person…";
     else if (emmy) els.searchInput.placeholder = "Search show, person, or network…";
@@ -2766,7 +2837,7 @@ document.querySelectorAll(".year-step-btn").forEach((btn) => {
 async function ensureGameAwardsLoaded() {
   if (gameAwardsDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./game-awards-data.json?v=20261219v");
+  const res = await fetch("./game-awards-data.json?v=20261219w");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2820,7 +2891,7 @@ async function ensureGameAwardsLoaded() {
 async function ensureEmmysLoaded() {
   if (emmysDataset) return;
   renderLoadingSkeletons(5);
-  const res = await fetch("./emmys-data.json?v=20261219v");
+  const res = await fetch("./emmys-data.json?v=20261219w");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const payload = await res.json();
   const postersMap = new Map();
@@ -2862,6 +2933,19 @@ async function ensureEmmysLoaded() {
   emmysDataset = { ceremonies, postersMap, creditsMap, photosMap };
 }
 
+const tierZoo = createTierZooController({
+  stage: els.stage,
+  controls: els.explorerControls,
+  drawerBody: els.tzDrawerBody,
+  summaryEl: els.filtersSummary,
+  resultCountEl: els.resultCount,
+  sTierToggle: els.winnersToggle,
+  backBtn: els.backBtn,
+  onOpenLightbox: (thumbEl, url, title) => openPosterLightbox(thumbEl, url, title, false),
+  onSyncSticky: () => syncStickyOffsets(),
+  onHashChange: () => syncUrlHash(),
+});
+
 async function switchShow(showName, { fromPopstate = false } = {}) {
   closeBrandSwitchMenu();
   if (inTriviaMode) setTriviaMode(false);
@@ -2871,6 +2955,32 @@ async function switchShow(showName, { fromPopstate = false } = {}) {
     state.show = "home";
     setFiltersCollapsed(true);
     updateBrandSwitchUI();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+
+  if (showName === "tierzoo") {
+    if (els.landingView) els.landingView.hidden = true;
+    if (els.stage) els.stage.hidden = false;
+    els.personBannerWrap.hidden = true;
+    els.personBanner.hidden = true;
+    els.searchSwitchBtn.hidden = true;
+    renderCrossExplorerPills("");
+    try {
+      await tierZoo.ensureLoaded();
+    } catch (err) {
+      els.stage.innerHTML = `<div class="status-box"><strong>Could not load TierZoo data:</strong> ${escapeHtml(err.message)}</div>`;
+      return;
+    }
+    state.show = "tierzoo";
+    updateBrandSwitchUI();
+    tierZoo.mountDrawer();
+    tierZoo.reset();
+    if (!fromPopstate) {
+      try {
+        window.history.pushState({ popExplorer: true, kind: "show", show: "tierzoo" }, "");
+      } catch {}
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
@@ -3038,6 +3148,10 @@ window.addEventListener("popstate", () => {
     setTriviaMode(false);
     return;
   }
+  if (isTierZooMode() && tierZoo.hasBackHistory()) {
+    tierZoo.goBack();
+    return;
+  }
   if (navHistory.length > 0) {
     goBack();
     return;
@@ -3055,6 +3169,16 @@ function syncUrlHash() {
     if (window.location.hash) {
       try {
         window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+      } catch {}
+    }
+    return;
+  }
+  if (isTierZooMode()) {
+    const qs = tierZoo.getHashParams().toString();
+    const nextHash = `#tierzoo${qs ? `?${qs}` : ""}`;
+    if (window.location.hash !== nextHash) {
+      try {
+        window.history.replaceState(window.history.state, "", nextHash);
       } catch {}
     }
     return;
@@ -3090,12 +3214,17 @@ async function restoreFromUrlHash() {
   const raw = window.location.hash.replace(/^#/, "").trim();
   if (!raw) return;
   const [showPart, queryPart = ""] = raw.split("?");
-  if (!["oscars", "emmys", "gameawards"].includes(showPart)) return;
+  if (!["oscars", "emmys", "gameawards", "tierzoo"].includes(showPart)) return;
 
   suppressHashSync = true;
   try {
     await switchShow(showPart, { fromPopstate: true });
     const params = new URLSearchParams(queryPart);
+    if (showPart === "tierzoo") {
+      tierZoo.applyHashParams(params);
+      tierZoo.renderAll();
+      return;
+    }
     const q = params.get("q") || "";
     const mode = params.get("mode") || "";
     const cId = params.get("c") || "";
@@ -3194,7 +3323,7 @@ if (els.crossPills) {
   });
 }
 
-fetch("./cross-index.json?v=20261219v")
+fetch("./cross-index.json?v=20261219w")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {
@@ -3206,7 +3335,7 @@ fetch("./cross-index.json?v=20261219v")
   })
   .catch(() => {});
 
-fetch("./category-descriptions.json?v=20261219v")
+fetch("./category-descriptions.json?v=20261219w")
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => {
     if (d && typeof d === "object") {

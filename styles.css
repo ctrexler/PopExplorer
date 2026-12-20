@@ -250,6 +250,214 @@
   gap: 12px;
 }
 
+.landing-group-label {
+  margin: 4px 2px -2px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.landing-group-other {
+  margin-top: 14px;
+}
+
+.landing-card-tierzoo {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.13), var(--surface) 65%);
+}
+.landing-card-tierzoo .landing-badge {
+  background: linear-gradient(135deg, #fbbf24, #d97706);
+  color: #1c1104;
+}
+
+/* TierZoo Explorer Theme */
+:root[data-show="tierzoo"] {
+  --bg: #0f0d0a;
+  --surface: #1a1611;
+  --surface-elevated: #251f17;
+  --border: rgba(251, 191, 36, 0.16);
+  --text: #fef8ee;
+  --muted: #b8a890;
+  --gold: #f59e0b;
+  --gold-soft: rgba(245, 158, 11, 0.16);
+  --dock-bg: rgba(22, 18, 13, 0.97);
+  --wheel-bg: rgba(14, 11, 8, 0.85);
+  --nested-bg: rgba(12, 10, 7, 0.62);
+}
+
+:root[data-show="tierzoo"][data-theme="light"] {
+  --bg: #fbf6ec;
+  --surface: #ffffff;
+  --surface-elevated: #fdfaf3;
+  --border: rgba(180, 83, 9, 0.15);
+  --text: #221a10;
+  --muted: #6e5d49;
+  --gold: #b45309;
+  --gold-soft: rgba(180, 83, 9, 0.11);
+  --dock-bg: rgba(253, 250, 243, 0.97);
+  --wheel-bg: rgba(242, 232, 214, 0.9);
+  --nested-bg: rgba(245, 237, 222, 0.82);
+}
+
+:root[data-show="tierzoo"] .trophy-dot {
+  background: linear-gradient(135deg, #fbbf24, #d97706);
+  color: #1c1104;
+}
+
+:root[data-show="tierzoo"] .brand h1 {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.48rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+:root[data-show="tierzoo"] .card-poster-placeholder::before {
+  content: "🐾";
+}
+
+.drawer-body[hidden] {
+  display: none;
+}
+
+/* TierZoo Tier Colors & RPG Stat Bars */
+.tz-thumb {
+  width: 58px !important;
+  height: 58px !important;
+  border-radius: 10px !important;
+  object-fit: cover;
+  object-position: center;
+}
+
+.tz-tier-banner.tier-sp,
+.tz-badge.tier-sp {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: #f87171;
+  color: #fca5a5;
+}
+.tz-tier-banner.tier-s,
+.tz-badge.tier-s {
+  background: rgba(249, 115, 22, 0.22);
+  border-color: #fb923c;
+  color: #fdba74;
+}
+.tz-tier-banner.tier-a,
+.tz-badge.tier-a {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #fbbf24;
+  color: #fcd34d;
+}
+.tz-tier-banner.tier-b,
+.tz-badge.tier-b {
+  background: rgba(132, 204, 22, 0.18);
+  border-color: #a3e635;
+  color: #bef264;
+}
+.tz-tier-banner.tier-c,
+.tz-badge.tier-c {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: #4ade80;
+  color: #86efac;
+}
+.tz-tier-banner.tier-d,
+.tz-badge.tier-d {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+.tz-tier-banner.tier-f,
+.tz-badge.tier-f {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: #c084fc;
+  color: #d8b4fe;
+}
+.tz-tier-banner.tier-u,
+.tz-badge.tier-u {
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+:root[data-theme="light"] .tz-tier-banner.tier-sp,
+:root[data-theme="light"] .tz-badge.tier-sp { color: #b91c1c; background: rgba(239, 68, 68, 0.14); }
+:root[data-theme="light"] .tz-tier-banner.tier-s,
+:root[data-theme="light"] .tz-badge.tier-s { color: #c2410c; background: rgba(249, 115, 22, 0.14); }
+:root[data-theme="light"] .tz-tier-banner.tier-a,
+:root[data-theme="light"] .tz-badge.tier-a { color: #b45309; background: rgba(245, 158, 11, 0.14); }
+:root[data-theme="light"] .tz-tier-banner.tier-b,
+:root[data-theme="light"] .tz-badge.tier-b { color: #4d7c0f; background: rgba(132, 204, 22, 0.14); }
+:root[data-theme="light"] .tz-tier-banner.tier-c,
+:root[data-theme="light"] .tz-badge.tier-c { color: #15803d; background: rgba(34, 197, 94, 0.14); }
+:root[data-theme="light"] .tz-tier-banner.tier-d,
+:root[data-theme="light"] .tz-badge.tier-d { color: #0369a1; background: rgba(56, 189, 248, 0.14); }
+:root[data-theme="light"] .tz-tier-banner.tier-f,
+:root[data-theme="light"] .tz-badge.tier-f { color: #7e22ce; background: rgba(168, 85, 247, 0.14); }
+
+.tz-stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tz-stat-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.tz-stat-key {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.tz-stat-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+:root[data-theme="light"] .tz-stat-track {
+  background: rgba(0, 0, 0, 0.09);
+}
+
+.tz-stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.45s var(--ease-out);
+}
+
+.stat-int { background: #38bdf8; }
+.stat-pwr { background: #f87171; }
+.stat-def { background: #fbbf24; }
+.stat-mbl { background: #4ade80; }
+.stat-hp  { background: #fb7185; }
+.stat-stl { background: #a78bfa; }
+
+.tz-stat-val {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tz-summary {
+  font-size: 0.84rem;
+  color: var(--text);
+  opacity: 0.88;
+  line-height: 1.45;
+}
+
+.tz-meta-line {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 .landing-card {
   width: 100%;
   display: flex;
