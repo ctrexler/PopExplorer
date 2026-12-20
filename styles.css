@@ -280,13 +280,18 @@
   display: block;
 }
 
+.brand-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .tz-logo-mini {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
   object-fit: cover;
-  vertical-align: middle;
-  margin-right: 4px;
+  flex-shrink: 0;
 }
 
 :root[data-show="tierzoo"] .trophy-dot {
@@ -375,6 +380,7 @@
   border-radius: 10px !important;
   object-fit: cover;
   object-position: center;
+  font-size: 1.5rem !important;
 }
 
 .tz-tier-banner.tier-sp,
@@ -441,48 +447,91 @@
 :root[data-theme="light"] .tz-tier-banner.tier-f,
 :root[data-theme="light"] .tz-badge.tier-f { color: #7e22ce; background: rgba(168, 85, 247, 0.14); }
 
-.tz-sort-row {
+.tz-sort-section {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tz-sort-controls {
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
-  min-width: 0;
 }
 
-.tz-sort-select {
-  min-height: 36px;
-  padding: 0 10px;
-  border-radius: 10px;
+.tz-sort-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tz-sort-pill {
+  flex: 1 0 auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.8rem;
-  font-weight: 600;
+  background: var(--nested-bg);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s var(--ease-out), background 0.14s ease, border-color 0.14s ease;
 }
 
-.tz-sort-dir-btn {
-  min-height: 36px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid var(--gold);
+.tz-sort-pill:active {
+  transform: scale(0.94);
+}
+
+.tz-sort-pill.active {
+  border-color: var(--gold);
   background: var(--gold-soft);
   color: var(--gold);
-  font-size: 0.76rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
 }
 
-.tz-sort-dir-btn[hidden] {
-  display: none;
+.tz-sort-int { color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); }
+.tz-sort-pwr { color: #f87171; border-color: rgba(248, 113, 113, 0.35); }
+.tz-sort-def { color: #fbbf24; border-color: rgba(251, 191, 36, 0.35); }
+.tz-sort-mbl { color: #4ade80; border-color: rgba(74, 222, 128, 0.35); }
+.tz-sort-hp  { color: #fb7185; border-color: rgba(251, 113, 133, 0.35); }
+.tz-sort-stl { color: #a78bfa; border-color: rgba(167, 139, 250, 0.35); }
+
+.tz-sort-int.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #bae6fd; }
+.tz-sort-pwr.active { background: rgba(248, 113, 113, 0.22); border-color: #f87171; color: #fecaca; }
+.tz-sort-def.active { background: rgba(251, 191, 36, 0.22); border-color: #fbbf24; color: #fef08a; }
+.tz-sort-mbl.active { background: rgba(74, 222, 128, 0.22); border-color: #4ade80; color: #bbf7d0; }
+.tz-sort-hp.active  { background: rgba(251, 113, 133, 0.22); border-color: #fb7185; color: #fecdd3; }
+.tz-sort-stl.active { background: rgba(167, 139, 250, 0.22); border-color: #a78bfa; color: #ddd6fe; }
+
+:root[data-theme="light"] .tz-sort-int.active { color: #0369a1; }
+:root[data-theme="light"] .tz-sort-pwr.active { color: #b91c1c; }
+:root[data-theme="light"] .tz-sort-def.active { color: #b45309; }
+:root[data-theme="light"] .tz-sort-mbl.active { color: #15803d; }
+:root[data-theme="light"] .tz-sort-hp.active  { color: #be123c; }
+:root[data-theme="light"] .tz-sort-stl.active { color: #6d28d9; }
+
+.tz-mini-bars {
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  align-self: center;
+  transition: opacity 0.22s ease, transform 0.22s var(--ease-out);
+}
+
+.tz-mini-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+:root[data-theme="light"] .tz-mini-track {
+  background: rgba(0, 0, 0, 0.09);
+}
+
+.tz-card.expanded .tz-mini-bars {
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
 }
 
 .tz-preview-stat {

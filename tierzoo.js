@@ -70,10 +70,10 @@ export function createTierZooController({
   let tierRail = null;
   let groupRail = null;
   let serverRail = null;
-  let sortSelect = null;
-  let sortDirBtn = null;
+  let sortPillsEl = null;
   let searchInput = null;
   let searchClear = null;
+  let searchDropdown = null;
   let mounted = false;
 
   async function ensureLoaded() {
@@ -96,7 +96,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220b");
+    const res = await fetch("./tierzoo-data.json?v=20261220c");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -166,20 +166,9 @@ export function createTierZooController({
         </div>
       </div>
       <div class="drawer-extras">
-        <div class="tz-sort-row">
-          <span class="rail-title">Sort</span>
-          <div class="tz-sort-controls">
-            <select id="tz-sort-select" class="tz-sort-select" aria-label="Sort builds">
-              <option value="">Tier Order</option>
-              <option value="INT">INT (Intelligence)</option>
-              <option value="PWR">PWR (Power)</option>
-              <option value="DEF">DEF (Defense)</option>
-              <option value="MBL">MBL (Mobility)</option>
-              <option value="HP">HP (Health)</option>
-              <option value="STL">STL (Stealth)</option>
-            </select>
-            <button id="tz-sort-dir-btn" class="tz-sort-dir-btn" type="button" hidden>↓ High → Low</button>
-          </div>
+        <div class="tz-sort-section">
+          <div class="rail-header"><span class="rail-title">Sort (tap active to flip ↑/↓)</span></div>
+          <div id="tz-sort-pills" class="tz-sort-pills" role="group" aria-label="Sort builds by stat"></div>
         </div>
         <div class="search-wrap">
           <form id="tz-search-form" class="toolbar">
@@ -190,28 +179,88 @@ export function createTierZooController({
             </label>
             <button class="search-submit-btn" type="submit">Search</button>
           </form>
+          <div id="tz-search-dropdown" class="search-dropdown" hidden></div>
         </div>
       </div>
     `;
     tierRail = drawerBody.querySelector("#tz-tier-rail");
     groupRail = drawerBody.querySelector("#tz-group-rail");
     serverRail = drawerBody.querySelector("#tz-server-rail");
-    sortSelect = drawerBody.querySelector("#tz-sort-select");
-    sortDirBtn = drawerBody.querySelector("#tz-sort-dir-btn");
+    sortPillsEl = drawerBody.querySelector("#tz-sort-pills");
     searchInput = drawerBody.querySelector("#tz-search-input");
     searchClear = drawerBody.querySelector("#tz-search-clear");
+    searchDropdown = drawerBody.querySelector("#tz-search-dropdown");
 
-    sortSelect.addEventListener("change", () => {
-      tzState.sortStat = sortSelect.value;
-      if (tzState.sortStat && !tzState.sortDir) tzState.sortDir = "desc";
-      syncSortControls();
-      renderLimit = 120;
-      expandedId = null;
-      renderAll();
-    });
-    sortDirBtn.addEventListener("click", () => {
-      tzState.sortDir = tzState.sortDir === "asc" ? "desc" : "asc";
-      syncSortControls();
+    const hideDropdown = () => {
+      if (searchDropdown) {
+        searchDropdown.hidden = true;
+        searchDropdown.innerHTML = "";
+      }
+    };
+
+    const renderDropdown = (raw) => {
+      const q = raw.trim().toLowerCase();
+      if (q.length < 2 || !searchDropdown) {
+        hideDropdown();
+        return;
+      }
+      const matchBuilds = builds
+        .filter((b) => b.name.toLowerCase().includes(q))
+        .slice(0, 6);
+      const classes = [...new Set(builds.map((b) => b.group).filter(Boolean))]
+        .filter((g) => g.toLowerCase().includes(q))
+        .slice(0, 4);
+      const servers = [...new Set(builds.flatMap((b) => b.servers || []))]
+        .filter((s) => s !== "Worldwide" && s.toLowerCase().includes(q))
+        .slice(0, 4);
+
+      if (!matchBuilds.length && !classes.length && !servers.length) {
+        hideDropdown();
+        return;
+      }
+      let html = "";
+      if (matchBuilds.length) {
+        html += `<div class="dropdown-heading">Builds</div>`;
+        html += matchBuilds
+          .map((b) => `<button type="button" class="dropdown-item" data-tz-dd="build" data-tz-val="${esc(b.name)}">${esc(b.name)} <span style="opacity:.6;font-size:.78rem;">(${esc(b.tier)})</span></button>`)
+          .join("");
+      }
+      if (classes.length) {
+        html += `<div class="dropdown-heading">Classes</div>`;
+        html += classes
+          .map((g) => `<button type="button" class="dropdown-item" data-tz-dd="group" data-tz-val="${esc(g)}">${esc(g)}</button>`)
+          .join("");
+      }
+      if (servers.length) {
+        html += `<div class="dropdown-heading">Servers</div>`;
+        html += servers
+          .map((s) => `<button type="button" class="dropdown-item" data-tz-dd="server" data-tz-val="${esc(s)}">${esc(s)}</button>`)
+          .join("");
+      }
+      searchDropdown.innerHTML = html;
+      searchDropdown.hidden = false;
+    };
+
+    searchDropdown.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-tz-dd]");
+      if (!btn) return;
+      const type = btn.dataset.tzDd;
+      const val = btn.dataset.tzVal || "";
+      hideDropdown();
+      pushStack();
+      if (type === "group") {
+        tzState.group = val;
+        tzState.query = "";
+        searchInput.value = "";
+      } else if (type === "server") {
+        tzState.server = val;
+        tzState.query = "";
+        searchInput.value = "";
+      } else {
+        tzState.query = val;
+        searchInput.value = val;
+      }
+      searchClear.hidden = !tzState.query;
       renderLimit = 120;
       expandedId = null;
       renderAll();
@@ -219,6 +268,7 @@ export function createTierZooController({
 
     drawerBody.querySelector("#tz-search-form").addEventListener("submit", (e) => {
       e.preventDefault();
+      hideDropdown();
       pushStack();
       tzState.query = searchInput.value.trim();
       searchClear.hidden = !tzState.query;
@@ -228,8 +278,10 @@ export function createTierZooController({
     });
     searchInput.addEventListener("input", () => {
       searchClear.hidden = !searchInput.value.trim();
+      renderDropdown(searchInput.value);
     });
     searchClear.addEventListener("click", () => {
+      hideDropdown();
       searchInput.value = "";
       searchClear.hidden = true;
       tzState.query = "";
@@ -237,6 +289,7 @@ export function createTierZooController({
       expandedId = null;
       renderAll();
     });
+    syncSortControls();
   }
 
   function renderRails() {
@@ -303,10 +356,41 @@ export function createTierZooController({
   }
 
   function syncSortControls() {
-    if (sortSelect) sortSelect.value = tzState.sortStat || "";
-    if (sortDirBtn) {
-      sortDirBtn.hidden = !tzState.sortStat;
-      sortDirBtn.textContent = tzState.sortDir === "asc" ? "↑ Low → High" : "↓ High → Low";
+    if (!sortPillsEl) return;
+    sortPillsEl.innerHTML = "";
+
+    const tierBtn = document.createElement("button");
+    tierBtn.type = "button";
+    tierBtn.className = `tz-sort-pill${!tzState.sortStat ? " active" : ""}`;
+    tierBtn.textContent = "Tier";
+    tierBtn.addEventListener("click", () => {
+      tzState.sortStat = "";
+      syncSortControls();
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
+    sortPillsEl.appendChild(tierBtn);
+
+    for (const m of STAT_META) {
+      const isActive = tzState.sortStat === m.key;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `tz-sort-pill tz-sort-${m.key.toLowerCase()}${isActive ? " active" : ""}`;
+      btn.textContent = isActive ? `${m.key} ${tzState.sortDir === "asc" ? "↑" : "↓"}` : m.key;
+      btn.addEventListener("click", () => {
+        if (tzState.sortStat === m.key) {
+          tzState.sortDir = tzState.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          tzState.sortStat = m.key;
+          tzState.sortDir = "desc";
+        }
+        syncSortControls();
+        renderLimit = 120;
+        expandedId = null;
+        renderAll();
+      });
+      sortPillsEl.appendChild(btn);
     }
   }
 
@@ -388,6 +472,18 @@ export function createTierZooController({
           </div>`
         : "";
 
+    const miniBarsHtml =
+      !tzState.sortStat && statsEntries.length
+        ? `<div class="tz-mini-bars" aria-hidden="true">
+            ${STAT_META.filter((m) => b.stats && b.stats[m.key] != null)
+              .map((m) => {
+                const v = Math.min(100, Math.max(4, Number(b.stats[m.key])));
+                return `<div class="tz-mini-track"><div class="tz-stat-fill ${m.cls}" style="width:${v}%"></div></div>`;
+              })
+              .join("")}
+          </div>`
+        : "";
+
     card.innerHTML = `
       <div class="card-eyebrow">
         <button type="button" class="card-year" data-tz-group="${esc(b.group)}">${esc(b.group)}</button>
@@ -401,6 +497,7 @@ export function createTierZooController({
             ${subText ? `<p class="card-sub">${esc(subText)}</p>` : ""}
           </div>
         </div>
+        ${miniBarsHtml}
       </div>
       ${previewStatHtml}
       <div class="card-details">
