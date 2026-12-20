@@ -15,12 +15,12 @@ const TIER_COLORS = {
 };
 
 const STAT_META = [
-  { key: "INT", label: "Intelligence", cls: "stat-int" },
-  { key: "PWR", label: "Power", cls: "stat-pwr" },
-  { key: "DEF", label: "Defense", cls: "stat-def" },
-  { key: "MBL", label: "Mobility", cls: "stat-mbl" },
-  { key: "HP", label: "Health", cls: "stat-hp" },
-  { key: "STL", label: "Stealth", cls: "stat-stl" },
+  { key: "INT", icon: "🧠", label: "Intelligence", cls: "stat-int" },
+  { key: "PWR", icon: "💪", label: "Power", cls: "stat-pwr" },
+  { key: "DEF", icon: "🛡", label: "Defense", cls: "stat-def" },
+  { key: "MBL", icon: "⚡", label: "Mobility", cls: "stat-mbl" },
+  { key: "HP",  icon: "❤", label: "Health", cls: "stat-hp" },
+  { key: "STL", icon: "👁", label: "Stealth", cls: "stat-stl" },
 ];
 
 function esc(str) {
@@ -61,6 +61,7 @@ export function createTierZooController({
     tier: ALL_TIERS,
     group: ALL_GROUPS,
     server: ALL_SERVERS,
+    subServer: "",
     sTierOnly: false,
     query: "",
     sortStat: "",
@@ -71,6 +72,7 @@ export function createTierZooController({
   let groupRail = null;
   let serverRail = null;
   let sortPillsEl = null;
+  let clearSortBtn = null;
   let searchInput = null;
   let searchClear = null;
   let searchDropdown = null;
@@ -96,7 +98,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220d");
+    const res = await fetch("./tierzoo-data.json?v=20261220e");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -118,6 +120,7 @@ export function createTierZooController({
     tzState.tier = prev.tier;
     tzState.group = prev.group;
     tzState.server = prev.server;
+    tzState.subServer = prev.subServer || "";
     tzState.sTierOnly = prev.sTierOnly;
     tzState.query = prev.query;
     tzState.sortStat = prev.sortStat || "";
@@ -139,6 +142,7 @@ export function createTierZooController({
       if (tzState.tier !== ALL_TIERS && b.tier !== tzState.tier) return false;
       if (tzState.group !== ALL_GROUPS && b.group !== tzState.group) return false;
       if (tzState.server !== ALL_SERVERS && !(b.servers || []).includes(tzState.server)) return false;
+      if (tzState.subServer && !(b.subServers || []).includes(`${tzState.server}|${tzState.subServer}`)) return false;
       if (q) {
         const hay = `${b.name} ${b.group} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.summary || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -167,7 +171,10 @@ export function createTierZooController({
       </div>
       <div class="drawer-extras">
         <div class="tz-sort-section">
-          <div class="rail-header"><span class="rail-title">Sort (tap active to flip ↑/↓)</span></div>
+          <div class="rail-header tz-sort-header">
+            <span class="rail-title">Sort (tap active to flip ↑/↓)</span>
+            <button id="tz-clear-sort" class="search-clear-btn" type="button" hidden>Clear Sort</button>
+          </div>
           <div id="tz-sort-pills" class="tz-sort-pills" role="group" aria-label="Sort builds by stat"></div>
         </div>
         <div class="search-wrap">
@@ -187,7 +194,18 @@ export function createTierZooController({
     groupRail = drawerBody.querySelector("#tz-group-rail");
     serverRail = drawerBody.querySelector("#tz-server-rail");
     sortPillsEl = drawerBody.querySelector("#tz-sort-pills");
+    clearSortBtn = drawerBody.querySelector("#tz-clear-sort");
     searchInput = drawerBody.querySelector("#tz-search-input");
+
+    if (clearSortBtn) {
+      clearSortBtn.addEventListener("click", () => {
+        tzState.sortStat = "";
+        syncSortControls();
+        renderLimit = 120;
+        expandedId = null;
+        renderAll();
+      });
+    }
     searchClear = drawerBody.querySelector("#tz-search-clear");
     searchDropdown = drawerBody.querySelector("#tz-search-dropdown");
 
@@ -329,9 +347,17 @@ export function createTierZooController({
     }
 
     const srvCounts = new Map();
+    const subMap = new Map();
     for (const b of builds) {
       for (const s of b.servers || []) {
         srvCounts.set(s, (srvCounts.get(s) || 0) + 1);
+      }
+      for (const pair of b.subServers || []) {
+        const [parent, sub] = String(pair).split("|");
+        if (!parent || !sub) continue;
+        if (!subMap.has(parent)) subMap.set(parent, new Map());
+        const m = subMap.get(parent);
+        m.set(sub, (m.get(sub) || 0) + 1);
       }
     }
     const servers = [...srvCounts.entries()]
@@ -340,44 +366,71 @@ export function createTierZooController({
       .map(([s]) => s);
 
     serverRail.innerHTML = "";
-    for (const s of [ALL_SERVERS, ...servers]) {
+    const allSrvBtn = document.createElement("button");
+    allSrvBtn.type = "button";
+    allSrvBtn.className = `pill${tzState.server === ALL_SERVERS ? " active" : ""}`;
+    allSrvBtn.textContent = ALL_SERVERS;
+    allSrvBtn.addEventListener("click", () => {
+      tzState.server = ALL_SERVERS;
+      tzState.subServer = "";
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
+    serverRail.appendChild(allSrvBtn);
+
+    for (const s of servers) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `pill${tzState.server === s ? " active" : ""}`;
-      btn.textContent = s;
+      const isSelected = tzState.server === s;
+      const subs = subMap.has(s)
+        ? [...subMap.get(s).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k)
+        : [];
+      btn.className = `pill${isSelected && !tzState.subServer ? " active" : ""}`;
+      btn.textContent = subs.length ? `${s} ${isSelected ? "▾" : "▸"}` : s;
       btn.addEventListener("click", () => {
         tzState.server = s;
+        tzState.subServer = "";
         renderLimit = 120;
         expandedId = null;
         renderAll();
       });
       serverRail.appendChild(btn);
+
+      if (isSelected && subs.length) {
+        const subWrap = document.createElement("div");
+        subWrap.className = "tz-subserver-list";
+        for (const sub of subs) {
+          const sBtn = document.createElement("button");
+          sBtn.type = "button";
+          sBtn.className = `pill tz-subserver-pill${tzState.subServer === sub ? " active" : ""}`;
+          sBtn.textContent = sub;
+          sBtn.addEventListener("click", () => {
+            tzState.subServer = tzState.subServer === sub ? "" : sub;
+            renderLimit = 120;
+            expandedId = null;
+            renderAll();
+          });
+          subWrap.appendChild(sBtn);
+        }
+        serverRail.appendChild(subWrap);
+      }
     }
   }
 
   function syncSortControls() {
+    if (clearSortBtn) clearSortBtn.hidden = !tzState.sortStat;
     if (!sortPillsEl) return;
     sortPillsEl.innerHTML = "";
-
-    const tierBtn = document.createElement("button");
-    tierBtn.type = "button";
-    tierBtn.className = `tz-sort-pill${!tzState.sortStat ? " active" : ""}`;
-    tierBtn.textContent = "Tier";
-    tierBtn.addEventListener("click", () => {
-      tzState.sortStat = "";
-      syncSortControls();
-      renderLimit = 120;
-      expandedId = null;
-      renderAll();
-    });
-    sortPillsEl.appendChild(tierBtn);
 
     for (const m of STAT_META) {
       const isActive = tzState.sortStat === m.key;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `tz-sort-pill tz-sort-${m.key.toLowerCase()}${isActive ? " active" : ""}`;
-      btn.textContent = isActive ? `${m.key} ${tzState.sortDir === "asc" ? "↑" : "↓"}` : m.key;
+      btn.textContent = isActive
+        ? `${m.icon} ${m.key} ${tzState.sortDir === "asc" ? "↑" : "↓"}`
+        : `${m.icon} ${m.key}`;
       btn.addEventListener("click", () => {
         if (tzState.sortStat === m.key) {
           tzState.sortDir = tzState.sortDir === "asc" ? "desc" : "asc";
@@ -431,7 +484,7 @@ export function createTierZooController({
             .map((m) => {
               const v = Number(b.stats[m.key]);
               return `<div class="tz-stat-row">
-                <span class="tz-stat-key">${m.key}</span>
+                <span class="tz-stat-key"><span class="tz-stat-icon" aria-hidden="true">${m.icon}</span>${m.key}</span>
                 <div class="tz-stat-track"><div class="tz-stat-fill ${m.cls}" style="width:${Math.min(100, Math.max(2, v))}%"></div></div>
                 <span class="tz-stat-val">${v}</span>
               </div>`;
@@ -465,7 +518,7 @@ export function createTierZooController({
       activeStatMeta && b.stats && b.stats[activeStatMeta.key] != null
         ? `<div class="tz-preview-stat">
             <div class="tz-stat-row">
-              <span class="tz-stat-key">${activeStatMeta.key}</span>
+              <span class="tz-stat-key"><span class="tz-stat-icon" aria-hidden="true">${activeStatMeta.icon}</span>${activeStatMeta.key}</span>
               <div class="tz-stat-track"><div class="tz-stat-fill ${activeStatMeta.cls}" style="width:${Math.min(100, Math.max(2, Number(b.stats[activeStatMeta.key])))}%"></div></div>
               <span class="tz-stat-val">${Number(b.stats[activeStatMeta.key])}</span>
             </div>
@@ -478,7 +531,7 @@ export function createTierZooController({
             ${STAT_META.filter((m) => b.stats && b.stats[m.key] != null)
               .map((m) => {
                 const v = Math.min(100, Math.max(4, Number(b.stats[m.key])));
-                return `<div class="tz-mini-track"><div class="tz-stat-fill ${m.cls}" style="width:${v}%"></div></div>`;
+                return `<div class="tz-mini-row"><span class="tz-mini-icon">${m.icon}</span><div class="tz-mini-track"><div class="tz-stat-fill ${m.cls}" style="width:${v}%"></div></div></div>`;
               })
               .join("")}
           </div>`

@@ -1,5 +1,5 @@
 import { createTriviaController } from "./trivia.js?v=20261219w";
-import { createTierZooController } from "./tierzoo.js?v=20261220d";
+import { createTierZooController } from "./tierzoo.js?v=20261220e";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -1735,6 +1735,7 @@ function updateBackButton() {
 
 function pushNavHistory() {
   navHistory.push({
+    show: state.show,
     selectedDecade: state.selectedDecade,
     selectedCeremonyId: state.selectedCeremonyId,
     selectedCategory: state.selectedCategory,
@@ -1756,36 +1757,27 @@ function pushNavHistory() {
   } catch {
     // Ignore history errors in restricted contexts
   }
-  if (els.searchInput) {
-    if (isGameMode()) {
-      els.searchInput.placeholder = "Search game, studio, or person…";
-    } else if (isEmmyMode()) {
-      els.searchInput.placeholder = "Search show, person, or network…";
-    } else {
-      els.searchInput.placeholder = "Search film or person…";
-    }
-  }
 }
 
 async function goBack() {
   const prev = navHistory.pop();
   updateBackButton();
-  if (els.searchInput) {
-    if (isGameMode()) {
-      els.searchInput.placeholder = "Search game, studio, or person…";
-    } else if (isEmmyMode()) {
-      els.searchInput.placeholder = "Search show, person, or network…";
-    } else {
-      els.searchInput.placeholder = "Search film or person…";
-    }
-  }
   if (!prev) return;
 
+  if (prev.show && prev.show !== state.show) {
+    state.show = prev.show;
+    resultsCache.clear();
+    updateBrandSwitchUI();
+    applyActiveDatasetCeremonies();
+  }
+
   const ceremonyChanged =
+    prev.show !== state.show ||
     prev.selectedCeremonyId !== state.selectedCeremonyId ||
     prev.selectedDecade !== state.selectedDecade ||
     prev.yearMin !== state.yearMin ||
-    prev.yearMax !== state.yearMax;
+    prev.yearMax !== state.yearMax ||
+    !state.currentResults.length;
 
   state.selectedDecade = prev.selectedDecade;
   state.selectedCeremonyId = prev.selectedCeremonyId;
@@ -2518,7 +2510,7 @@ els.aboutDialog.addEventListener("click", (e) => {
   }
 });
 
-function resetToDefault() {
+function resetToDefault({ keepHistory = false } = {}) {
   if (isTierZooMode()) {
     tierZoo.reset();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2530,8 +2522,10 @@ function resetToDefault() {
   const latest = state.ceremonies[0];
   if (!latest) return Promise.resolve();
 
-  navHistory.length = 0;
-  updateBackButton();
+  if (!keepHistory) {
+    navHistory.length = 0;
+    updateBackButton();
+  }
   if (els.searchInput) {
     if (isGameMode()) {
       els.searchInput.placeholder = "Search game, studio, or person…";
@@ -2948,7 +2942,7 @@ const tierZoo = createTierZooController({
   onHashChange: () => syncUrlHash(),
 });
 
-async function switchShow(showName, { fromPopstate = false } = {}) {
+async function switchShow(showName, { fromPopstate = false, keepHistory = false } = {}) {
   closeBrandSwitchMenu();
   if (inTriviaMode) setTriviaMode(false);
   if (state.show === showName) return;
@@ -2978,7 +2972,7 @@ async function switchShow(showName, { fromPopstate = false } = {}) {
     updateBrandSwitchUI();
     tierZoo.mountDrawer();
     tierZoo.reset();
-    if (!fromPopstate) {
+    if (!fromPopstate && !keepHistory) {
       try {
         window.history.pushState({ popExplorer: true, kind: "show", show: "tierzoo" }, "");
       } catch {}
@@ -3013,19 +3007,22 @@ async function switchShow(showName, { fromPopstate = false } = {}) {
 
   state.show = showName;
   resultsCache.clear();
-  navHistory.length = 0;
+  if (!keepHistory) {
+    navHistory.length = 0;
+    updateBackButton();
+  }
   state.currentResults = [];
   state.expandedId = null;
   updateBrandSwitchUI();
   applyActiveDatasetCeremonies();
-  if (!fromPopstate) {
+  if (!fromPopstate && !keepHistory) {
     try {
       window.history.pushState({ popExplorer: true, kind: "show", show: showName }, "");
     } catch {
       // Ignore history errors
     }
   }
-  await resetToDefault();
+  await resetToDefault({ keepHistory });
 }
 
 if (els.landingView) {
@@ -3319,7 +3316,7 @@ if (els.crossPills) {
     const targetName = btn.dataset.crossName || "";
     if (!targetShow || !targetName) return;
     pushNavHistory();
-    await switchShow(targetShow);
+    await switchShow(targetShow, { keepHistory: true });
     applySearch(targetName, { switchToAll: true, personName: targetName, searchMode: "person" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
