@@ -46,6 +46,25 @@ function tierLabel(tier) {
   return tier === "Unranked" ? "Unranked" : `${tier} Tier`;
 }
 
+function splitMetaPeriods(raw) {
+  if (!raw) return [];
+  const seen = new Set();
+  const out = [];
+  for (const part of String(raw).split(/\s*[-–—/,]\s*/)) {
+    const t = part.trim().replace(/\s+/g, " ");
+    if (!t || t === "?" || t.toLowerCase() === "varies") continue;
+    const norm = t.toLowerCase() === "present"
+      ? "Present"
+      : t.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    const key = norm.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
 export function createTierZooController({
   stage,
   controls,
@@ -108,7 +127,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220h");
+    const res = await fetch("./tierzoo-data.json?v=20261220i");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -158,7 +177,7 @@ export function createTierZooController({
       if (tzState.subServer && !(b.subServers || []).includes(`${tzState.server}|${tzState.subServer}`)) return false;
       if (tzState.order && (b.order || "").toLowerCase() !== tzState.order.toLowerCase()) return false;
       if (tzState.family && (b.family || "").toLowerCase() !== tzState.family.toLowerCase()) return false;
-      if (tzState.meta && (b.timePeriod || "").toLowerCase() !== tzState.meta.toLowerCase()) return false;
+      if (tzState.meta && !splitMetaPeriods(b.timePeriod).some((p) => p.toLowerCase() === tzState.meta.toLowerCase())) return false;
       if (q) {
         const hay = `${b.name} ${b.group} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.timePeriod || ""} ${b.summary || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -254,9 +273,9 @@ export function createTierZooController({
       const families = [...new Set(builds.map((b) => b.family).filter(isUsefulTax))]
         .filter((f) => f.toLowerCase().includes(q))
         .slice(0, 4);
-      const metas = [...new Set(builds.map((b) => b.timePeriod).filter(isUsefulTax))]
+      const metas = [...new Set(builds.flatMap((b) => splitMetaPeriods(b.timePeriod)))]
         .filter((m) => m.toLowerCase().includes(q))
-        .slice(0, 4);
+        .slice(0, 6);
 
       if (!matchBuilds.length && !classes.length && !servers.length && !orders.length && !families.length && !metas.length) {
         hideDropdown();
@@ -581,11 +600,14 @@ export function createTierZooController({
 
     const isUsefulTax = (v) => v && v !== "?" && v.toLowerCase() !== "varies";
     const chipBoxes = [];
-    if (b.timePeriod && isUsefulTax(b.timePeriod)) {
+    const metaPeriods = splitMetaPeriods(b.timePeriod);
+    if (metaPeriods.length) {
       chipBoxes.push(`<div class="related-cat-box tz-info-box">
         <div class="related-cat-btn tz-chip-label">Meta</div>
         <div class="related-people-chips">
-          <button type="button" class="person-chip" data-tz-meta="${esc(b.timePeriod)}">${esc(b.timePeriod)}</button>
+          ${metaPeriods
+            .map((mp) => `<button type="button" class="person-chip" data-tz-meta="${esc(mp)}">${esc(mp)}</button>`)
+            .join("")}
         </div>
       </div>`);
     }
@@ -670,10 +692,9 @@ export function createTierZooController({
             ${b.summary ? `<div class="tz-summary">${esc(b.summary)}</div>` : ""}
             ${metaBits}
             ${serverChips}
-            <div class="detail-label-row">
-              <span class="detail-label">${esc(b.group)} Build</span>
-              ${b.wikiUrl ? `<a class="view-full-link" href="${esc(b.wikiUrl)}" target="_blank" rel="noopener" data-action="external">Open Wiki page ↗</a>` : ""}
-            </div>
+            ${b.wikiUrl ? `<div class="detail-label-row" style="justify-content:flex-end;">
+              <a class="view-full-link" href="${esc(b.wikiUrl)}" target="_blank" rel="noopener" data-action="external">Open Wiki page ↗</a>
+            </div>` : ""}
           </div>
         </div>
       </div>
