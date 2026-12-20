@@ -1,5 +1,5 @@
 import { createTriviaController } from "./trivia.js?v=20261219w";
-import { createTierZooController } from "./tierzoo.js?v=20261220a";
+import { createTierZooController } from "./tierzoo.js?v=20261220b";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -2719,8 +2719,10 @@ function updateBrandSwitchUI() {
   if (els.brandIcon) {
     if (home) {
       els.brandIcon.innerHTML = `<span class="pop-logo-stack" aria-hidden="true"><span class="pop-logo-row"><span class="pop-tile pop-tile-oscars">★</span></span><span class="pop-logo-row"><span class="pop-tile pop-tile-tga">◆</span><span class="pop-tile pop-tile-emmys">✦</span></span></span>`;
+    } else if (tz) {
+      els.brandIcon.innerHTML = `<img src="./tierzoo-logo.jpg" class="tz-logo-img" alt="TierZoo" />`;
     } else {
-      els.brandIcon.textContent = tz ? "🐾" : game ? "◆" : emmy ? "✦" : "★";
+      els.brandIcon.textContent = game ? "◆" : emmy ? "✦" : "★";
     }
   }
   if (els.brandTitle) {
