@@ -63,11 +63,15 @@ export function createTierZooController({
     server: ALL_SERVERS,
     sTierOnly: false,
     query: "",
+    sortStat: "",
+    sortDir: "desc",
   };
 
   let tierRail = null;
   let groupRail = null;
   let serverRail = null;
+  let sortSelect = null;
+  let sortDirBtn = null;
   let searchInput = null;
   let searchClear = null;
   let mounted = false;
@@ -116,9 +120,12 @@ export function createTierZooController({
     tzState.server = prev.server;
     tzState.sTierOnly = prev.sTierOnly;
     tzState.query = prev.query;
+    tzState.sortStat = prev.sortStat || "";
+    tzState.sortDir = prev.sortDir || "desc";
     if (searchInput) searchInput.value = tzState.query;
     if (searchClear) searchClear.hidden = !tzState.query;
     if (sTierToggle) sTierToggle.checked = tzState.sTierOnly;
+    syncSortControls();
     expandedId = null;
     renderAll();
     window.scrollTo({ top: prev.scrollY || 0, behavior: "auto" });
@@ -159,6 +166,21 @@ export function createTierZooController({
         </div>
       </div>
       <div class="drawer-extras">
+        <div class="tz-sort-row">
+          <span class="rail-title">Sort</span>
+          <div class="tz-sort-controls">
+            <select id="tz-sort-select" class="tz-sort-select" aria-label="Sort builds">
+              <option value="">Tier Order</option>
+              <option value="INT">INT (Intelligence)</option>
+              <option value="PWR">PWR (Power)</option>
+              <option value="DEF">DEF (Defense)</option>
+              <option value="MBL">MBL (Mobility)</option>
+              <option value="HP">HP (Health)</option>
+              <option value="STL">STL (Stealth)</option>
+            </select>
+            <button id="tz-sort-dir-btn" class="tz-sort-dir-btn" type="button" hidden>↓ High → Low</button>
+          </div>
+        </div>
         <div class="search-wrap">
           <form id="tz-search-form" class="toolbar">
             <label class="search-box">
@@ -174,8 +196,26 @@ export function createTierZooController({
     tierRail = drawerBody.querySelector("#tz-tier-rail");
     groupRail = drawerBody.querySelector("#tz-group-rail");
     serverRail = drawerBody.querySelector("#tz-server-rail");
+    sortSelect = drawerBody.querySelector("#tz-sort-select");
+    sortDirBtn = drawerBody.querySelector("#tz-sort-dir-btn");
     searchInput = drawerBody.querySelector("#tz-search-input");
     searchClear = drawerBody.querySelector("#tz-search-clear");
+
+    sortSelect.addEventListener("change", () => {
+      tzState.sortStat = sortSelect.value;
+      if (tzState.sortStat && !tzState.sortDir) tzState.sortDir = "desc";
+      syncSortControls();
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
+    sortDirBtn.addEventListener("click", () => {
+      tzState.sortDir = tzState.sortDir === "asc" ? "desc" : "asc";
+      syncSortControls();
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
 
     drawerBody.querySelector("#tz-search-form").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -261,12 +301,23 @@ export function createTierZooController({
     }
   }
 
+  function syncSortControls() {
+    if (sortSelect) sortSelect.value = tzState.sortStat || "";
+    if (sortDirBtn) {
+      sortDirBtn.hidden = !tzState.sortStat;
+      sortDirBtn.textContent = tzState.sortDir === "asc" ? "↑ Low → High" : "↓ High → Low";
+    }
+  }
+
   function renderSummary() {
     if (!summaryEl) return;
     const parts = [];
     parts.push(tzState.sTierOnly ? "S / S+ Tier" : tzState.tier);
     if (tzState.group !== ALL_GROUPS) parts.push(tzState.group);
     if (tzState.server !== ALL_SERVERS) parts.push(tzState.server);
+    if (tzState.sortStat) {
+      parts.push(`Sort: ${tzState.sortStat} ${tzState.sortDir === "asc" ? "↑" : "↓"}`);
+    }
     if (tzState.query) parts.push(`"${tzState.query}"`);
     summaryEl.textContent = parts.join(" • ");
   }
@@ -322,6 +373,20 @@ export function createTierZooController({
       .map((line) => `<div class="tz-meta-line">${esc(line)}</div>`)
       .join("");
 
+    const activeStatMeta = tzState.sortStat
+      ? STAT_META.find((m) => m.key === tzState.sortStat)
+      : null;
+    const previewStatHtml =
+      activeStatMeta && b.stats && b.stats[activeStatMeta.key] != null
+        ? `<div class="tz-preview-stat">
+            <div class="tz-stat-row">
+              <span class="tz-stat-key">${activeStatMeta.key}</span>
+              <div class="tz-stat-track"><div class="tz-stat-fill ${activeStatMeta.cls}" style="width:${Math.min(100, Math.max(2, Number(b.stats[activeStatMeta.key])))}%"></div></div>
+              <span class="tz-stat-val">${Number(b.stats[activeStatMeta.key])}</span>
+            </div>
+          </div>`
+        : "";
+
     card.innerHTML = `
       <div class="card-eyebrow">
         <button type="button" class="card-year" data-tz-group="${esc(b.group)}">${esc(b.group)}</button>
@@ -336,6 +401,7 @@ export function createTierZooController({
           </div>
         </div>
       </div>
+      ${previewStatHtml}
       <div class="card-details">
         <div class="card-details-inner">
           <div class="card-details-content">
@@ -417,31 +483,60 @@ export function createTierZooController({
       return;
     }
 
-    const byTier = new Map();
-    for (const b of filtered) {
-      if (!byTier.has(b.tier)) byTier.set(b.tier, []);
-      byTier.get(b.tier).push(b);
-    }
-
-    let count = 0;
-    for (const tier of TIER_ORDER) {
-      const list = byTier.get(tier);
-      if (!list || !list.length) continue;
-      if (count >= renderLimit) break;
-
+    if (tzState.sortStat) {
+      const key = tzState.sortStat;
+      const mult = tzState.sortDir === "asc" ? 1 : -1;
+      const sorted = filtered.slice().sort((a, b) => {
+        const av = a.stats && a.stats[key] != null ? Number(a.stats[key]) : null;
+        const bv = b.stats && b.stats[key] != null ? Number(b.stats[key]) : null;
+        if (av === null && bv === null) return a.name.localeCompare(b.name);
+        if (av === null) return 1;
+        if (bv === null) return -1;
+        if (av !== bv) return (av - bv) * mult;
+        return a.name.localeCompare(b.name);
+      });
+      const statMeta = STAT_META.find((m) => m.key === key);
       const sec = document.createElement("section");
       sec.className = "results-section has-banner";
       const banner = document.createElement("div");
-      banner.className = `section-banner tz-tier-banner ${tierClass(tier)}`;
-      banner.innerHTML = `<span>${esc(tierLabel(tier))}</span><span class="section-banner-count">${list.length}</span>`;
+      banner.className = "section-banner personal";
+      const dirTxt = tzState.sortDir === "asc" ? "Low → High" : "High → Low";
+      banner.innerHTML = `<span>Sorted by ${esc(statMeta ? statMeta.label : key)} (${dirTxt})</span><span class="section-banner-count">${sorted.length}</span>`;
       sec.appendChild(banner);
-
-      for (const b of list) {
+      let count = 0;
+      for (const b of sorted) {
         if (count >= renderLimit) break;
         sec.appendChild(buildCard(b, count));
         count++;
       }
       stage.appendChild(sec);
+    } else {
+      const byTier = new Map();
+      for (const b of filtered) {
+        if (!byTier.has(b.tier)) byTier.set(b.tier, []);
+        byTier.get(b.tier).push(b);
+      }
+
+      let count = 0;
+      for (const tier of TIER_ORDER) {
+        const list = byTier.get(tier);
+        if (!list || !list.length) continue;
+        if (count >= renderLimit) break;
+
+        const sec = document.createElement("section");
+        sec.className = "results-section has-banner";
+        const banner = document.createElement("div");
+        banner.className = `section-banner tz-tier-banner ${tierClass(tier)}`;
+        banner.innerHTML = `<span>${esc(tierLabel(tier))}</span><span class="section-banner-count">${list.length}</span>`;
+        sec.appendChild(banner);
+
+        for (const b of list) {
+          if (count >= renderLimit) break;
+          sec.appendChild(buildCard(b, count));
+          count++;
+        }
+        stage.appendChild(sec);
+      }
     }
 
     if (filtered.length > renderLimit) {
@@ -472,6 +567,10 @@ export function createTierZooController({
     if (tzState.group !== ALL_GROUPS) p.set("class", tzState.group);
     if (tzState.server !== ALL_SERVERS) p.set("server", tzState.server);
     if (tzState.sTierOnly) p.set("s", "1");
+    if (tzState.sortStat) {
+      p.set("sort", tzState.sortStat);
+      p.set("dir", tzState.sortDir);
+    }
     if (tzState.query) p.set("q", tzState.query);
     return p;
   }
@@ -481,10 +580,13 @@ export function createTierZooController({
     tzState.group = params.get("class") || ALL_GROUPS;
     tzState.server = params.get("server") || ALL_SERVERS;
     tzState.sTierOnly = params.get("s") === "1";
+    tzState.sortStat = params.get("sort") || "";
+    tzState.sortDir = params.get("dir") === "asc" ? "asc" : "desc";
     tzState.query = params.get("q") || "";
     if (searchInput) searchInput.value = tzState.query;
     if (searchClear) searchClear.hidden = !tzState.query;
     if (sTierToggle) sTierToggle.checked = tzState.sTierOnly;
+    syncSortControls();
   }
 
   function reset() {
@@ -494,12 +596,15 @@ export function createTierZooController({
     tzState.group = ALL_GROUPS;
     tzState.server = ALL_SERVERS;
     tzState.sTierOnly = false;
+    tzState.sortStat = "";
+    tzState.sortDir = "desc";
     tzState.query = "";
     expandedId = null;
     renderLimit = 120;
     if (searchInput) searchInput.value = "";
     if (searchClear) searchClear.hidden = true;
     if (sTierToggle) sTierToggle.checked = false;
+    syncSortControls();
     renderAll();
   }
 

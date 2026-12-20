@@ -394,6 +394,56 @@
 :root[data-theme="light"] .tz-tier-banner.tier-f,
 :root[data-theme="light"] .tz-badge.tier-f { color: #7e22ce; background: rgba(168, 85, 247, 0.14); }
 
+.tz-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tz-sort-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tz-sort-select {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tz-sort-dir-btn {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.tz-sort-dir-btn[hidden] {
+  display: none;
+}
+
+.tz-preview-stat {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
 .tz-stats-grid {
   display: flex;
   flex-direction: column;
