@@ -1,5 +1,4 @@
 import { createTriviaController } from "./trivia.js?v=20261219w";
-import { createTierZooController } from "./tierzoo.js?v=20261220l";
 
 const AWARDDB_BASE = "https://awarddb.com/api/v1";
 const STORAGE_KEY = "awarddb_api_key";
@@ -2933,18 +2932,46 @@ async function ensureEmmysLoaded() {
   emmysDataset = { ceremonies, postersMap, creditsMap, photosMap };
 }
 
-const tierZoo = createTierZooController({
-  stage: els.stage,
-  controls: els.explorerControls,
-  drawerBody: els.tzDrawerBody,
-  summaryEl: els.filtersSummary,
-  resultCountEl: els.resultCount,
-  sTierToggle: els.winnersToggle,
-  backBtn: els.backBtn,
-  onOpenLightbox: (thumbEl, url, title) => openPosterLightbox(thumbEl, url, title, false),
-  onSyncSticky: () => syncStickyOffsets(),
-  onHashChange: () => syncUrlHash(),
-});
+let _tzInst = null;
+let _tzPromise = null;
+async function ensureTierZooController() {
+  if (_tzInst) return _tzInst;
+  if (!_tzPromise) {
+    _tzPromise = import("./tierzoo.js?v=20261220m").then((mod) => {
+      _tzInst = mod.createTierZooController({
+        stage: els.stage,
+        controls: els.explorerControls,
+        drawerBody: els.tzDrawerBody,
+        summaryEl: els.filtersSummary,
+        resultCountEl: els.resultCount,
+        sTierToggle: els.winnersToggle,
+        backBtn: els.backBtn,
+        onOpenLightbox: (thumbEl, url, title) => openPosterLightbox(thumbEl, url, title, false),
+        onSyncSticky: () => syncStickyOffsets(),
+        onHashChange: () => syncUrlHash(),
+      });
+      return _tzInst;
+    });
+  }
+  return _tzPromise;
+}
+
+const tierZoo = {
+  async ensureLoaded() {
+    const inst = await ensureTierZooController();
+    return inst.ensureLoaded();
+  },
+  mountDrawer: () => _tzInst?.mountDrawer(),
+  renderAll: () => _tzInst?.renderAll(),
+  reset: () => _tzInst?.reset(),
+  clearFilters: () => _tzInst?.clearFilters(),
+  setSTierOnly: (v) => _tzInst?.setSTierOnly(v),
+  goBack: () => (_tzInst ? _tzInst.goBack() : false),
+  hasBackHistory: () => (_tzInst ? _tzInst.hasBackHistory() : false),
+  getHashParams: () => (_tzInst ? _tzInst.getHashParams() : new URLSearchParams()),
+  applyHashParams: (p) => _tzInst?.applyHashParams(p),
+  getBuildCount: () => (_tzInst ? _tzInst.getBuildCount() : 0),
+};
 
 async function switchShow(showName, { fromPopstate = false, keepHistory = false } = {}) {
   closeBrandSwitchMenu();

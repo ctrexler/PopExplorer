@@ -1,4 +1,4 @@
-const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "F", "Unranked"];
+const TIER_ORDER = ["S", "A", "B", "C", "D", "F", "Unranked"];
 const ALL_TIERS = "All Tiers";
 const ALL_GROUPS = "All Classes";
 const ALL_SERVERS = "All Servers";
@@ -131,7 +131,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220l");
+    const res = await fetch("./tierzoo-data.json?v=20261220m");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -425,20 +425,29 @@ export function createTierZooController({
     if (!tierRail || !groupRail || !serverRail) return;
 
     const availableTiers = TIER_ORDER.filter((t) => builds.some((b) => b.tier === t));
-    tierRail.innerHTML = "";
-    for (const t of [ALL_TIERS, ...availableTiers]) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const cls = t === ALL_TIERS ? "" : ` tz-pill-${tierClass(t)}`;
-      btn.className = `pill${cls}${tzState.tier === t ? " active" : ""}`;
-      btn.textContent = t;
-      btn.addEventListener("click", () => {
-        tzState.tier = t;
-        renderLimit = 120;
-        expandedId = null;
-        renderAll();
-      });
-      tierRail.appendChild(btn);
+    const expectedKeys = [ALL_TIERS, ...availableTiers];
+    const existingBtns = tierRail.querySelectorAll("button[data-tz-tier]");
+    if (existingBtns.length === expectedKeys.length && expectedKeys.every((t, idx) => existingBtns[idx].dataset.tzTier === t)) {
+      for (const btn of existingBtns) {
+        btn.classList.toggle("active", tzState.tier === btn.dataset.tzTier);
+      }
+    } else {
+      tierRail.innerHTML = "";
+      for (const t of expectedKeys) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.tzTier = t;
+        const cls = t === ALL_TIERS ? "" : ` tz-pill-${tierClass(t)}`;
+        btn.className = `pill${cls}${tzState.tier === t ? " active" : ""}`;
+        btn.textContent = t;
+        btn.addEventListener("click", () => {
+          tzState.tier = t;
+          renderLimit = 120;
+          expandedId = null;
+          renderAll();
+        });
+        tierRail.appendChild(btn);
+      }
     }
 
     const subGroupMap = new Map();
@@ -681,6 +690,16 @@ export function createTierZooController({
 
     const isUsefulTax = (v) => v && v !== "?" && v.toLowerCase() !== "varies";
     const chipBoxes = [];
+    if (Array.isArray(b.videos) && b.videos.length) {
+      chipBoxes.push(`<div class="related-cat-box tz-info-box">
+        <div class="related-cat-btn tz-chip-label">TierZoo Video</div>
+        <div class="tz-video-list">
+          ${b.videos
+            .map((v) => `<a class="person-chip tz-video-chip" href="${esc(v.url)}" target="_blank" rel="noopener" data-action="external">▶ ${esc(v.title)}</a>`)
+            .join("")}
+        </div>
+      </div>`);
+    }
     const metaPeriods = splitMetaPeriods(b.timePeriod);
     if (metaPeriods.length) {
       chipBoxes.push(`<div class="related-cat-box tz-info-box tz-inline-chip">
@@ -1023,11 +1042,24 @@ export function createTierZooController({
       more.type = "button";
       more.className = "show-more-btn";
       more.textContent = `Show ${Math.min(120, filtered.length - renderLimit)} more builds`;
-      more.addEventListener("click", () => {
+      const loadMore = () => {
         renderLimit += 120;
         renderStage();
-      });
+      };
+      more.addEventListener("click", loadMore);
       stage.appendChild(more);
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              io.disconnect();
+              loadMore();
+            }
+          },
+          { rootMargin: "320px 0px" }
+        );
+        io.observe(more);
+      }
     }
 
     onSyncSticky?.();
