@@ -2,6 +2,7 @@ const TIER_ORDER = ["S+", "S", "A", "B", "C", "D", "F", "Unranked"];
 const ALL_TIERS = "All Tiers";
 const ALL_GROUPS = "All Classes";
 const ALL_SERVERS = "All Servers";
+const GROUP_ORDER = ["Mammals", "Birds", "Reptiles", "Amphibians", "Fish", "Arthropods", "Mollusks", "Worms", "Jellyfish", "Other"];
 const NO_SUBSERVERS = new Set(["Australia / Oceania", "Polar"]);
 const SERVER_GROUPS = ["North America", "South America", "Africa", "Asia", "Europe", "Australia / Oceania", "Polar"];
 const BIOME_GROUPS = ["Ocean", "Freshwater", "Island", "Rainforest / Jungle", "Savanna / Plains", "Urban / City", "Forest / Woodland", "Mountains / Alpine", "Desert / Arid"];
@@ -86,6 +87,7 @@ export function createTierZooController({
   const tzState = {
     tier: ALL_TIERS,
     group: ALL_GROUPS,
+    subGroup: "",
     server: ALL_SERVERS,
     subServer: "",
     order: "",
@@ -127,7 +129,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220i");
+    const res = await fetch("./tierzoo-data.json?v=20261220j");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -148,6 +150,7 @@ export function createTierZooController({
     if (!prev) return false;
     tzState.tier = prev.tier;
     tzState.group = prev.group;
+    tzState.subGroup = prev.subGroup || "";
     tzState.server = prev.server;
     tzState.subServer = prev.subServer || "";
     tzState.order = prev.order || "";
@@ -173,13 +176,14 @@ export function createTierZooController({
       if (tzState.sTierOnly && b.tier !== "S+" && b.tier !== "S") return false;
       if (tzState.tier !== ALL_TIERS && b.tier !== tzState.tier) return false;
       if (tzState.group !== ALL_GROUPS && b.group !== tzState.group) return false;
+      if (tzState.subGroup && (b.subGroup || "") !== tzState.subGroup) return false;
       if (tzState.server !== ALL_SERVERS && !(b.servers || []).includes(tzState.server)) return false;
       if (tzState.subServer && !(b.subServers || []).includes(`${tzState.server}|${tzState.subServer}`)) return false;
       if (tzState.order && (b.order || "").toLowerCase() !== tzState.order.toLowerCase()) return false;
       if (tzState.family && (b.family || "").toLowerCase() !== tzState.family.toLowerCase()) return false;
       if (tzState.meta && !splitMetaPeriods(b.timePeriod).some((p) => p.toLowerCase() === tzState.meta.toLowerCase())) return false;
       if (q) {
-        const hay = `${b.name} ${b.group} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.timePeriod || ""} ${b.summary || ""}`.toLowerCase();
+        const hay = `${b.name} ${b.group} ${b.subGroup || ""} ${(b.servers || []).join(" ")} ${b.order || ""} ${b.family || ""} ${b.timePeriod || ""} ${b.summary || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -260,9 +264,19 @@ export function createTierZooController({
       const matchBuilds = builds
         .filter((b) => b.name.toLowerCase().includes(q))
         .slice(0, 6);
-      const classes = [...new Set(builds.map((b) => b.group).filter(Boolean))]
-        .filter((g) => g.toLowerCase().includes(q))
-        .slice(0, 4);
+      const classes = [];
+      const seenCls = new Set();
+      for (const b of builds) {
+        if (b.group && b.group.toLowerCase().includes(q) && !seenCls.has(b.group)) {
+          seenCls.add(b.group);
+          classes.push({ label: b.group, group: b.group, subGroup: "" });
+        }
+        if (b.subGroup && b.subGroup.toLowerCase().includes(q) && !seenCls.has(`${b.group}|${b.subGroup}`)) {
+          seenCls.add(`${b.group}|${b.subGroup}`);
+          classes.push({ label: `${b.group} › ${b.subGroup}`, group: b.group, subGroup: b.subGroup });
+        }
+      }
+      classes.splice(6);
       const servers = [...new Set(builds.flatMap((b) => b.servers || []))]
         .filter((s) => s !== "Worldwide" && s.toLowerCase().includes(q))
         .slice(0, 4);
@@ -291,7 +305,7 @@ export function createTierZooController({
       if (classes.length) {
         html += `<div class="dropdown-heading">Classes</div>`;
         html += classes
-          .map((g) => `<button type="button" class="dropdown-item" data-tz-dd="group" data-tz-val="${esc(g)}">${esc(g)}</button>`)
+          .map((g) => `<button type="button" class="dropdown-item" data-tz-dd="group" data-tz-val="${esc(g.group)}" data-tz-sub="${esc(g.subGroup)}">${esc(g.label)}</button>`)
           .join("");
       }
       if (servers.length) {
@@ -334,6 +348,7 @@ export function createTierZooController({
       tzState.meta = "";
       if (type === "group") {
         tzState.group = val;
+        tzState.subGroup = btn.dataset.tzSub || "";
         tzState.query = "";
         searchInput.value = "";
       } else if (type === "server") {
@@ -344,6 +359,7 @@ export function createTierZooController({
       } else if (type === "order") {
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.server = ALL_SERVERS;
         tzState.subServer = "";
         tzState.order = val;
@@ -352,6 +368,7 @@ export function createTierZooController({
       } else if (type === "family") {
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.server = ALL_SERVERS;
         tzState.subServer = "";
         tzState.family = val;
@@ -360,6 +377,7 @@ export function createTierZooController({
       } else if (type === "meta") {
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.server = ALL_SERVERS;
         tzState.subServer = "";
         tzState.meta = val;
@@ -421,20 +439,76 @@ export function createTierZooController({
       tierRail.appendChild(btn);
     }
 
-    const groups = [...new Set(builds.map((b) => b.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const subGroupMap = new Map();
+    for (const b of builds) {
+      if (!b.group) continue;
+      if (!subGroupMap.has(b.group)) subGroupMap.set(b.group, new Map());
+      if (b.subGroup) {
+        const m = subGroupMap.get(b.group);
+        m.set(b.subGroup, (m.get(b.subGroup) || 0) + 1);
+      }
+    }
+    const groups = [...subGroupMap.keys()].sort((a, b) => {
+      const ia = GROUP_ORDER.indexOf(a);
+      const ib = GROUP_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
     groupRail.innerHTML = "";
-    for (const g of [ALL_GROUPS, ...groups]) {
+    const allGrpBtn = document.createElement("button");
+    allGrpBtn.type = "button";
+    allGrpBtn.className = `pill${tzState.group === ALL_GROUPS ? " active" : ""}`;
+    allGrpBtn.textContent = ALL_GROUPS;
+    allGrpBtn.addEventListener("click", () => {
+      tzState.group = ALL_GROUPS;
+      tzState.subGroup = "";
+      renderLimit = 120;
+      expandedId = null;
+      renderAll();
+    });
+    groupRail.appendChild(allGrpBtn);
+    for (const g of groups) {
+      const isSelected = tzState.group === g;
+      const subs = [...subGroupMap.get(g).entries()]
+        .sort((a, b) => {
+          if (a[0].startsWith("Other ") && !b[0].startsWith("Other ")) return 1;
+          if (!a[0].startsWith("Other ") && b[0].startsWith("Other ")) return -1;
+          return a[0].localeCompare(b[0]);
+        })
+        .map(([k]) => k);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `pill${tzState.group === g ? " active" : ""}`;
-      btn.textContent = g;
+      btn.className = `pill${isSelected && !tzState.subGroup ? " active" : ""}`;
+      btn.textContent = subs.length ? `${g} ${isSelected ? "▾" : "▸"}` : g;
       btn.addEventListener("click", () => {
         tzState.group = g;
+        tzState.subGroup = "";
         renderLimit = 120;
         expandedId = null;
         renderAll();
       });
       groupRail.appendChild(btn);
+
+      if (isSelected && subs.length) {
+        const subWrap = document.createElement("div");
+        subWrap.className = "tz-subserver-list";
+        for (const sub of subs) {
+          const sBtn = document.createElement("button");
+          sBtn.type = "button";
+          sBtn.className = `pill tz-subserver-pill${tzState.subGroup === sub ? " active" : ""}`;
+          sBtn.textContent = sub;
+          sBtn.addEventListener("click", () => {
+            tzState.subGroup = tzState.subGroup === sub ? "" : sub;
+            renderLimit = 120;
+            expandedId = null;
+            renderAll();
+          });
+          subWrap.appendChild(sBtn);
+        }
+        groupRail.appendChild(subWrap);
+      }
     }
 
     const srvCounts = new Map();
@@ -551,7 +625,9 @@ export function createTierZooController({
     if (!summaryEl) return;
     const parts = [];
     parts.push(tzState.tier);
-    if (tzState.group !== ALL_GROUPS) parts.push(tzState.group);
+    if (tzState.group !== ALL_GROUPS) {
+      parts.push(tzState.subGroup ? `${tzState.group} › ${tzState.subGroup}` : tzState.group);
+    }
     if (tzState.server !== ALL_SERVERS) {
       parts.push(tzState.subServer ? `${tzState.server} › ${tzState.subServer}` : tzState.server);
     }
@@ -578,7 +654,7 @@ export function createTierZooController({
       ? `<img class="card-poster tz-thumb" src="${esc(b.image)}" alt="${esc(b.name)}" referrerpolicy="no-referrer" data-action="poster" data-poster-path="${esc(b.image)}" data-poster-title="${esc(b.name)}" loading="lazy" decoding="async" onerror="var s=document.createElement('span');s.className='card-poster-placeholder tz-thumb';s.setAttribute('aria-hidden','true');this.replaceWith(s);" />`
       : `<span class="card-poster-placeholder tz-thumb" aria-hidden="true"></span>`;
 
-    const subParts = [b.group];
+    const subParts = [b.subGroup || b.group];
     if (b.servers && b.servers.length) subParts.push(b.servers[0]);
     const subText = subParts.filter(Boolean).join(" • ");
 
@@ -627,13 +703,41 @@ export function createTierZooController({
         </div>
       </div>`);
     }
-    if ((b.servers || []).length) {
+    if ((b.servers || []).length || (b.subServers || []).length) {
+      const subsByParent = new Map();
+      for (const pair of b.subServers || []) {
+        const [parent, sub] = String(pair).split("|");
+        if (!parent || !sub || NO_SUBSERVERS.has(parent)) continue;
+        if (!subsByParent.has(parent)) subsByParent.set(parent, []);
+        subsByParent.get(parent).push(sub);
+      }
+      const biomeHtmlParts = [];
+      const handledParents = new Set();
+      for (const s of b.servers || []) {
+        const subs = subsByParent.get(s);
+        if (subs && subs.length) {
+          handledParents.add(s);
+          for (const sub of subs) {
+            biomeHtmlParts.push(
+              `<span class="tz-biome-chain"><button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button><span class="tz-biome-sep" aria-hidden="true">›</span><button type="button" class="person-chip" data-tz-server="${esc(s)}" data-tz-subserver="${esc(sub)}">${esc(sub)}</button></span>`
+            );
+          }
+        } else {
+          biomeHtmlParts.push(`<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`);
+        }
+      }
+      for (const [parent, subs] of subsByParent.entries()) {
+        if (handledParents.has(parent)) continue;
+        for (const sub of subs) {
+          biomeHtmlParts.push(
+            `<span class="tz-biome-chain"><button type="button" class="person-chip" data-tz-server="${esc(parent)}">${esc(parent)}</button><span class="tz-biome-sep" aria-hidden="true">›</span><button type="button" class="person-chip" data-tz-server="${esc(parent)}" data-tz-subserver="${esc(sub)}">${esc(sub)}</button></span>`
+          );
+        }
+      }
       chipBoxes.push(`<div class="related-cat-box tz-info-box">
         <div class="related-cat-btn tz-chip-label">Biomes</div>
         <div class="related-people-chips">
-          ${b.servers
-            .map((s) => `<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`)
-            .join("")}
+          ${biomeHtmlParts.join("")}
         </div>
       </div>`);
     }
@@ -671,7 +775,7 @@ export function createTierZooController({
 
     card.innerHTML = `
       <div class="card-eyebrow">
-        <button type="button" class="card-year" data-tz-group="${esc(b.group)}">${esc(b.group)}</button>
+        <button type="button" class="card-year" data-tz-group="${esc(b.group)}" data-tz-subgroup="${esc(b.subGroup || "")}">${esc(b.subGroup ? `${b.group} › ${b.subGroup}` : b.group)}</button>
         <span class="badge tz-badge ${tCls}">${esc(b.tier === "Unranked" ? "Unranked" : `${b.tier} Tier`)}</span>
       </div>
       <div class="card-top">
@@ -726,6 +830,7 @@ export function createTierZooController({
         e.stopPropagation();
         pushStack();
         tzState.group = gBtn.dataset.tzGroup;
+        tzState.subGroup = gBtn.dataset.tzSubgroup || "";
         tzState.tier = ALL_TIERS;
         tzState.order = "";
         tzState.family = "";
@@ -744,9 +849,10 @@ export function createTierZooController({
         e.stopPropagation();
         pushStack();
         tzState.server = sBtn.dataset.tzServer;
-        tzState.subServer = "";
+        tzState.subServer = sBtn.dataset.tzSubserver || "";
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.order = "";
         tzState.family = "";
         tzState.meta = "";
@@ -768,6 +874,7 @@ export function createTierZooController({
         tzState.meta = "";
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.server = ALL_SERVERS;
         tzState.subServer = "";
         tzState.query = "";
@@ -788,6 +895,7 @@ export function createTierZooController({
         tzState.meta = "";
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.server = ALL_SERVERS;
         tzState.subServer = "";
         tzState.query = "";
@@ -808,6 +916,7 @@ export function createTierZooController({
         tzState.family = "";
         tzState.tier = ALL_TIERS;
         tzState.group = ALL_GROUPS;
+        tzState.subGroup = "";
         tzState.server = ALL_SERVERS;
         tzState.subServer = "";
         tzState.query = "";
@@ -919,6 +1028,7 @@ export function createTierZooController({
     const p = new URLSearchParams();
     if (tzState.tier !== ALL_TIERS) p.set("tier", tzState.tier);
     if (tzState.group !== ALL_GROUPS) p.set("class", tzState.group);
+    if (tzState.subGroup) p.set("subc", tzState.subGroup);
     if (tzState.server !== ALL_SERVERS) p.set("server", tzState.server);
     if (tzState.subServer) p.set("sub", tzState.subServer);
     if (tzState.order) p.set("order", tzState.order);
@@ -935,6 +1045,7 @@ export function createTierZooController({
   function applyHashParams(params) {
     tzState.tier = params.get("tier") || ALL_TIERS;
     tzState.group = params.get("class") || ALL_GROUPS;
+    tzState.subGroup = params.get("subc") || "";
     tzState.server = params.get("server") || ALL_SERVERS;
     tzState.subServer = params.get("sub") || "";
     tzState.order = params.get("order") || "";
@@ -955,6 +1066,7 @@ export function createTierZooController({
     if (backBtn) backBtn.hidden = true;
     tzState.tier = ALL_TIERS;
     tzState.group = ALL_GROUPS;
+    tzState.subGroup = "";
     tzState.server = ALL_SERVERS;
     tzState.subServer = "";
     tzState.order = "";
