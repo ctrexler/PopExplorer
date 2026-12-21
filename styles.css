@@ -755,6 +755,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tz-est-note {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  font-style: italic;
+  text-align: right;
+  color: var(--muted);
+}
+
 .tz-summary {
   font-size: 0.84rem;
   color: var(--text);

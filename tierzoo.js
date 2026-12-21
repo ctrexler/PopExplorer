@@ -131,7 +131,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261221c");
+    const res = await fetch("./tierzoo-data.json?v=20261221d");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -672,6 +672,7 @@ export function createTierZooController({
     if (cardBiomes.length) subParts.push(cardBiomes.slice(0, 2).join(", ") + (cardBiomes.length > 2 ? ` +${cardBiomes.length - 2}` : ""));
     const subText = subParts.join(" • ");
 
+    const hasEstStats = Boolean(b.estStats) || /estimated stats/i.test(b.tierNote || "");
     const statsEntries = STAT_META.filter((m) => b.stats && b.stats[m.key] != null);
     const statsHtml = statsEntries.length
       ? `<div class="tz-stats-grid">
@@ -685,6 +686,7 @@ export function createTierZooController({
               </div>`;
             })
             .join("")}
+          ${hasEstStats ? `<div class="tz-est-note">Estimated stats based on video/wiki description</div>` : ""}
         </div>`
       : "";
 
@@ -780,7 +782,10 @@ export function createTierZooController({
       ? `<div class="related-cat-list">${chipBoxes.join("")}</div>`
       : "";
 
-    const metaBits = b.tierNote ? `<div class="tz-meta-line">${esc(`Rank: ${b.tierNote}`)}</div>` : "";
+    const cleanTierNote = (b.tierNote || "")
+      .replace(/\s*•?\s*Estimated stats[^•]*/gi, "")
+      .trim();
+    const metaBits = cleanTierNote ? `<div class="tz-meta-line">${esc(`Rank: ${cleanTierNote}`)}</div>` : "";
 
     const activeStatMeta = tzState.sortStat
       ? STAT_META.find((m) => m.key === tzState.sortStat)
