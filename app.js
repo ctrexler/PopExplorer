@@ -2937,7 +2937,7 @@ let _tzPromise = null;
 async function ensureTierZooController() {
   if (_tzInst) return _tzInst;
   if (!_tzPromise) {
-    _tzPromise = import("./tierzoo.js?v=20261221a").then((mod) => {
+    _tzPromise = import("./tierzoo.js?v=20261221b").then((mod) => {
       _tzInst = mod.createTierZooController({
         stage: els.stage,
         controls: els.explorerControls,
