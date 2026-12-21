@@ -650,6 +650,30 @@
   cursor: default;
 }
 
+.tz-inline-chip {
+  flex-direction: row !important;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px !important;
+  padding: 6px 10px !important;
+}
+
+.tz-inline-chip .related-people-chips {
+  margin-top: 0;
+  gap: 6px;
+}
+
+.tz-inline-chip .tz-chip-label {
+  flex-shrink: 0;
+  min-width: 48px;
+}
+
+.tz-inline-chip .person-chip {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+}
+
 .tz-chip-label {
   cursor: default;
   color: var(--gold);
@@ -659,17 +683,32 @@
   padding: 0;
 }
 
-.tz-biome-chain {
+.tz-biome-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tz-biome-subs {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 140px;
+}
+
+.tz-sub-chip {
+  min-height: 28px !important;
+  padding: 3px 10px !important;
+  font-size: 0.76rem !important;
 }
 
 .tz-biome-sep {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  line-height: 32px;
   user-select: none;
 }
 

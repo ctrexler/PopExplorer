@@ -6,6 +6,8 @@ const GROUP_ORDER = ["Mammals", "Birds", "Reptiles", "Amphibians", "Fish", "Arth
 const NO_SUBSERVERS = new Set(["Australia / Oceania", "Polar"]);
 const SERVER_GROUPS = ["North America", "South America", "Africa", "Asia", "Europe", "Australia / Oceania", "Polar"];
 const BIOME_GROUPS = ["Ocean", "Freshwater", "Island", "Rainforest / Jungle", "Savanna / Plains", "Urban / City", "Forest / Woodland", "Mountains / Alpine", "Desert / Arid"];
+const SERVER_SET = new Set(SERVER_GROUPS);
+const BIOME_SET = new Set(BIOME_GROUPS);
 
 const TIER_COLORS = {
   "S+": "tier-sp",
@@ -129,7 +131,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220j");
+    const res = await fetch("./tierzoo-data.json?v=20261220k");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -654,9 +656,12 @@ export function createTierZooController({
       ? `<img class="card-poster tz-thumb" src="${esc(b.image)}" alt="${esc(b.name)}" referrerpolicy="no-referrer" data-action="poster" data-poster-path="${esc(b.image)}" data-poster-title="${esc(b.name)}" loading="lazy" decoding="async" onerror="var s=document.createElement('span');s.className='card-poster-placeholder tz-thumb';s.setAttribute('aria-hidden','true');this.replaceWith(s);" />`
       : `<span class="card-poster-placeholder tz-thumb" aria-hidden="true"></span>`;
 
-    const subParts = [b.subGroup || b.group];
-    if (b.servers && b.servers.length) subParts.push(b.servers[0]);
-    const subText = subParts.filter(Boolean).join(" • ");
+    const cardServers = (b.servers || []).filter((s) => SERVER_SET.has(s));
+    const cardBiomes = (b.servers || []).filter((s) => BIOME_SET.has(s));
+    const subParts = [];
+    if (cardServers.length) subParts.push(cardServers.slice(0, 2).join(", ") + (cardServers.length > 2 ? ` +${cardServers.length - 2}` : ""));
+    if (cardBiomes.length) subParts.push(cardBiomes.slice(0, 2).join(", ") + (cardBiomes.length > 2 ? ` +${cardBiomes.length - 2}` : ""));
+    const subText = subParts.join(" • ");
 
     const statsEntries = STAT_META.filter((m) => b.stats && b.stats[m.key] != null);
     const statsHtml = statsEntries.length
@@ -678,8 +683,8 @@ export function createTierZooController({
     const chipBoxes = [];
     const metaPeriods = splitMetaPeriods(b.timePeriod);
     if (metaPeriods.length) {
-      chipBoxes.push(`<div class="related-cat-box tz-info-box">
-        <div class="related-cat-btn tz-chip-label">Meta</div>
+      chipBoxes.push(`<div class="related-cat-box tz-info-box tz-inline-chip">
+        <span class="related-cat-btn tz-chip-label">Meta</span>
         <div class="related-people-chips">
           ${metaPeriods
             .map((mp) => `<button type="button" class="person-chip" data-tz-meta="${esc(mp)}">${esc(mp)}</button>`)
@@ -688,57 +693,68 @@ export function createTierZooController({
       </div>`);
     }
     if (b.order && isUsefulTax(b.order)) {
-      chipBoxes.push(`<div class="related-cat-box tz-info-box">
-        <div class="related-cat-btn tz-chip-label">Order</div>
+      chipBoxes.push(`<div class="related-cat-box tz-info-box tz-inline-chip">
+        <span class="related-cat-btn tz-chip-label">Order</span>
         <div class="related-people-chips">
           <button type="button" class="person-chip" data-tz-order="${esc(b.order)}">${esc(b.order)}</button>
         </div>
       </div>`);
     }
     if (b.family && isUsefulTax(b.family)) {
-      chipBoxes.push(`<div class="related-cat-box tz-info-box">
-        <div class="related-cat-btn tz-chip-label">Family</div>
+      chipBoxes.push(`<div class="related-cat-box tz-info-box tz-inline-chip">
+        <span class="related-cat-btn tz-chip-label">Family</span>
         <div class="related-people-chips">
           <button type="button" class="person-chip" data-tz-family="${esc(b.family)}">${esc(b.family)}</button>
         </div>
       </div>`);
     }
-    if ((b.servers || []).length || (b.subServers || []).length) {
-      const subsByParent = new Map();
-      for (const pair of b.subServers || []) {
-        const [parent, sub] = String(pair).split("|");
-        if (!parent || !sub || NO_SUBSERVERS.has(parent)) continue;
-        if (!subsByParent.has(parent)) subsByParent.set(parent, []);
-        subsByParent.get(parent).push(sub);
+    if (cardServers.length) {
+      chipBoxes.push(`<div class="related-cat-box tz-info-box tz-inline-chip">
+        <span class="related-cat-btn tz-chip-label">Servers</span>
+        <div class="related-people-chips">
+          ${cardServers
+            .map((s) => `<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`)
+            .join("")}
+        </div>
+      </div>`);
+    }
+
+    const subsByParent = new Map();
+    for (const pair of b.subServers || []) {
+      const [parent, sub] = String(pair).split("|");
+      if (!parent || !sub || NO_SUBSERVERS.has(parent) || !BIOME_SET.has(parent)) continue;
+      if (!subsByParent.has(parent)) subsByParent.set(parent, []);
+      if (!subsByParent.get(parent).includes(sub)) subsByParent.get(parent).push(sub);
+    }
+    const biomeGroupedRows = [];
+    const biomePlainChips = [];
+    const handledBiomeParents = new Set();
+    for (const s of cardBiomes) {
+      const subs = subsByParent.get(s);
+      if (subs && subs.length) {
+        handledBiomeParents.add(s);
+        biomeGroupedRows.push(
+          `<div class="tz-biome-row"><button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button><span class="tz-biome-sep" aria-hidden="true">›</span><div class="tz-biome-subs">${subs
+            .map((sub) => `<button type="button" class="person-chip tz-sub-chip" data-tz-server="${esc(s)}" data-tz-subserver="${esc(sub)}">${esc(sub)}</button>`)
+            .join("")}</div></div>`
+        );
+      } else {
+        biomePlainChips.push(`<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`);
       }
-      const biomeHtmlParts = [];
-      const handledParents = new Set();
-      for (const s of b.servers || []) {
-        const subs = subsByParent.get(s);
-        if (subs && subs.length) {
-          handledParents.add(s);
-          for (const sub of subs) {
-            biomeHtmlParts.push(
-              `<span class="tz-biome-chain"><button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button><span class="tz-biome-sep" aria-hidden="true">›</span><button type="button" class="person-chip" data-tz-server="${esc(s)}" data-tz-subserver="${esc(sub)}">${esc(sub)}</button></span>`
-            );
-          }
-        } else {
-          biomeHtmlParts.push(`<button type="button" class="person-chip" data-tz-server="${esc(s)}">${esc(s)}</button>`);
-        }
-      }
-      for (const [parent, subs] of subsByParent.entries()) {
-        if (handledParents.has(parent)) continue;
-        for (const sub of subs) {
-          biomeHtmlParts.push(
-            `<span class="tz-biome-chain"><button type="button" class="person-chip" data-tz-server="${esc(parent)}">${esc(parent)}</button><span class="tz-biome-sep" aria-hidden="true">›</span><button type="button" class="person-chip" data-tz-server="${esc(parent)}" data-tz-subserver="${esc(sub)}">${esc(sub)}</button></span>`
-          );
-        }
-      }
+    }
+    for (const [parent, subs] of subsByParent.entries()) {
+      if (handledBiomeParents.has(parent)) continue;
+      biomeGroupedRows.push(
+        `<div class="tz-biome-row"><button type="button" class="person-chip" data-tz-server="${esc(parent)}">${esc(parent)}</button><span class="tz-biome-sep" aria-hidden="true">›</span><div class="tz-biome-subs">${subs
+          .map((sub) => `<button type="button" class="person-chip tz-sub-chip" data-tz-server="${esc(parent)}" data-tz-subserver="${esc(sub)}">${esc(sub)}</button>`)
+          .join("")}</div></div>`
+      );
+    }
+    if (biomeGroupedRows.length || biomePlainChips.length) {
       chipBoxes.push(`<div class="related-cat-box tz-info-box">
         <div class="related-cat-btn tz-chip-label">Biomes</div>
-        <div class="related-people-chips">
-          ${biomeHtmlParts.join("")}
-        </div>
+        ${biomeGroupedRows.join("")}
+        ${biomePlainChips.length ? `<div class="related-people-chips">${biomePlainChips.join("")}</div>` : ""}
       </div>`);
     }
     const serverChips = chipBoxes.length
