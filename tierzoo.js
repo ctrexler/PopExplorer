@@ -131,7 +131,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261221e");
+    const res = await fetch("./tierzoo-data.json?v=20261221f");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
