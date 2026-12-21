@@ -2,7 +2,7 @@ const TIER_ORDER = ["S", "A", "B", "C", "D", "F", "Unranked"];
 const ALL_TIERS = "All Tiers";
 const ALL_GROUPS = "All Classes";
 const ALL_SERVERS = "All Servers";
-const GROUP_ORDER = ["Mammals", "Birds", "Reptiles", "Amphibians", "Fish", "Arthropods", "Mollusks", "Worms", "Jellyfish", "Other"];
+const GROUP_ORDER = ["Mammals", "Birds", "Reptiles", "Amphibians", "Fish", "Arthropods", "Mollusks", "Worms", "Jellyfish", "Cryptids", "Other"];
 const NO_SUBSERVERS = new Set(["Australia / Oceania", "Polar"]);
 const SERVER_GROUPS = ["North America", "South America", "Africa", "Asia", "Europe", "Australia / Oceania", "Polar"];
 const BIOME_GROUPS = ["Ocean", "Freshwater", "Island", "Rainforest / Jungle", "Savanna / Plains", "Urban / City", "Forest / Woodland", "Mountains / Alpine", "Desert / Arid"];
@@ -95,7 +95,7 @@ export function createTierZooController({
     order: "",
     family: "",
     meta: "",
-    sTierOnly: false,
+    sTierOnly: true,
     query: "",
     sortStat: "",
     sortDir: "desc",
@@ -131,7 +131,7 @@ export function createTierZooController({
         </div>`
       )
       .join("");
-    const res = await fetch("./tierzoo-data.json?v=20261220o");
+    const res = await fetch("./tierzoo-data.json?v=20261221a");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     builds = Array.isArray(payload.builds) ? payload.builds : [];
@@ -175,7 +175,7 @@ export function createTierZooController({
   function getFiltered() {
     const q = tzState.query.trim().toLowerCase();
     return builds.filter((b) => {
-      if (tzState.sTierOnly && b.tier !== "S+" && b.tier !== "S") return false;
+      if (tzState.sTierOnly && !(Array.isArray(b.videos) && b.videos.length > 0)) return false;
       if (tzState.tier !== ALL_TIERS && b.tier !== tzState.tier) return false;
       if (tzState.group !== ALL_GROUPS && b.group !== tzState.group) return false;
       if (tzState.subGroup && (b.subGroup || "") !== tzState.subGroup) return false;
@@ -695,7 +695,7 @@ export function createTierZooController({
         <div class="related-cat-btn tz-chip-label">TierZoo Video</div>
         <div class="tz-video-list">
           ${b.videos
-            .map((v) => `<a class="person-chip tz-video-chip" href="${esc(v.url)}" target="_blank" rel="noopener" data-action="external">▶ ${esc(v.title)}</a>`)
+            .map((v) => `<a class="tz-video-link" href="${esc(v.url)}" target="_blank" rel="noopener" data-action="external"><span class="tz-play-icon" aria-hidden="true">▶</span>${esc(v.title)}</a>`)
             .join("")}
         </div>
       </div>`);
@@ -1082,6 +1082,7 @@ export function createTierZooController({
     if (tzState.order) p.set("order", tzState.order);
     if (tzState.family) p.set("family", tzState.family);
     if (tzState.meta) p.set("meta", tzState.meta);
+    if (!tzState.sTierOnly) p.set("tzonly", "0");
     if (tzState.sortStat) {
       p.set("sort", tzState.sortStat);
       p.set("dir", tzState.sortDir);
@@ -1099,13 +1100,13 @@ export function createTierZooController({
     tzState.order = params.get("order") || "";
     tzState.family = params.get("family") || "";
     tzState.meta = params.get("meta") || "";
-    tzState.sTierOnly = false;
+    tzState.sTierOnly = params.get("tzonly") !== "0";
     tzState.sortStat = params.get("sort") || "";
     tzState.sortDir = params.get("dir") === "asc" ? "asc" : "desc";
     tzState.query = params.get("q") || "";
     if (searchInput) searchInput.value = tzState.query;
     if (searchClear) searchClear.hidden = !tzState.query;
-    if (sTierToggle) sTierToggle.checked = false;
+    if (sTierToggle) sTierToggle.checked = tzState.sTierOnly;
     syncSortControls();
   }
 
@@ -1120,7 +1121,7 @@ export function createTierZooController({
     tzState.order = "";
     tzState.family = "";
     tzState.meta = "";
-    tzState.sTierOnly = false;
+    tzState.sTierOnly = true;
     tzState.sortStat = "";
     tzState.sortDir = "desc";
     tzState.query = "";
@@ -1128,7 +1129,7 @@ export function createTierZooController({
     renderLimit = 120;
     if (searchInput) searchInput.value = "";
     if (searchClear) searchClear.hidden = true;
-    if (sTierToggle) sTierToggle.checked = false;
+    if (sTierToggle) sTierToggle.checked = true;
     syncSortControls();
     renderAll();
   }

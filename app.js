@@ -2738,9 +2738,9 @@ function updateBrandSwitchUI() {
   if (els.tzDrawerBody) els.tzDrawerBody.hidden = !tz;
   if (els.winnersToggle) {
     const winnersWrap = els.winnersToggle.closest("label");
-    if (winnersWrap) winnersWrap.hidden = tz;
+    if (winnersWrap) winnersWrap.hidden = false;
   }
-  if (els.winnersToggleLabel) els.winnersToggleLabel.textContent = "Winners Only";
+  if (els.winnersToggleLabel) els.winnersToggleLabel.textContent = tz ? "TierZoo Builds Only" : "Winners Only";
   if (els.filtersToggle) {
     els.filtersToggle.textContent = tz ? "Filter Tier or Server" : "Change Time or Category";
   }
@@ -2937,7 +2937,7 @@ let _tzPromise = null;
 async function ensureTierZooController() {
   if (_tzInst) return _tzInst;
   if (!_tzPromise) {
-    _tzPromise = import("./tierzoo.js?v=20261220o").then((mod) => {
+    _tzPromise = import("./tierzoo.js?v=20261221a").then((mod) => {
       _tzInst = mod.createTierZooController({
         stage: els.stage,
         controls: els.explorerControls,
