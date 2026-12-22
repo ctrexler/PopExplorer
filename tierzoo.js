@@ -654,11 +654,15 @@ export function createTierZooController({
 
   function buildCard(b, delayIndex) {
     const isExpanded = expandedId === b.id;
+    const isFanBuild = !(Array.isArray(b.videos) && b.videos.length > 0);
     const tCls = tierClass(b.tier);
     const card = document.createElement("div");
     card.setAttribute("role", "button");
     card.setAttribute("tabindex", "0");
-    card.className = `nominee-card tz-card ${tCls}${b.tier === "S+" || b.tier === "S" ? " winner" : ""}${isExpanded ? " expanded" : ""}`;
+    card.className = `nominee-card tz-card ${tCls}${b.tier === "S+" || b.tier === "S" ? " winner" : ""}${isFanBuild ? " tz-fan-build" : ""}${isExpanded ? " expanded" : ""}`;
+    if (isFanBuild) {
+      card.setAttribute("title", "Fan-added build from the TierZoo Wiki (no official TierZoo video)");
+    }
     card.style.animationDelay = `${Math.min(delayIndex, 10) * 28}ms`;
 
     const imgHtml = b.image
