@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221i" />
+  <link rel="stylesheet" href="./styles.css?v=20261222a" />
 </head>
 <body>
   <div class="app-shell">
@@ -66,6 +66,7 @@
               <button type="button" class="header-menu-item brand-opt" data-show-opt="emmys">✦ Emmy Explorer</button>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="gameawards">◆ Game Awards Explorer</button>
               <button type="button" class="header-menu-item brand-opt" data-show-opt="tierzoo"><img src="./tierzoo-logo.jpg" class="tz-logo-mini" alt="" />TierZoo Explorer</button>
+              <button type="button" class="header-menu-item brand-opt" data-show-opt="schaffrillas">🦀 Schaffrillas Rankings</button>
             </div>
           </div>
         </div>
@@ -148,6 +149,16 @@
             <h2>TierZoo Explorer</h2>
             <p>Animal Builds &amp; Tier Lists • S+ to F</p>
             <span class="landing-meta">RPG stat bars, classes &amp; servers</span>
+          </div>
+          <span class="landing-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <button type="button" class="landing-card landing-card-schaffrillas" data-show-opt="schaffrillas">
+          <span class="landing-badge" aria-hidden="true">🦀</span>
+          <div class="landing-card-body">
+            <h2>Schaffrillas Rankings</h2>
+            <p>Movies, TV, Gaming &amp; More • 58 Lists</p>
+            <span class="landing-meta">1,814 ranked entries • Ratings &amp; cross-links</span>
           </div>
           <span class="landing-arrow" aria-hidden="true">→</span>
         </button>
@@ -260,6 +271,7 @@
       </div>
     </div>
     <div id="tz-drawer-body" class="drawer-body" hidden></div>
+    <div id="sf-drawer-body" class="drawer-body" hidden></div>
   </aside>
 
   <!-- About Dialog -->
@@ -280,6 +292,6 @@
     <div id="poster-lightbox-caption" class="poster-lightbox-caption"></div>
   </div>
 
-  <script type="module" src="./app.js?v=20261221j"></script>
+  <script type="module" src="./app.js?v=20261222b"></script>
 </body>
 </html>

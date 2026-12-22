@@ -1,0 +1,661 @@
+const CATEGORIES = ["All", "Movies", "Directors & Actors", "TV & Animation", "Gaming", "Misc"];
+const TMDB_BASE = "https://image.tmdb.org/t/p/w185";
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function normKey(s) {
+  return String(s ?? "")
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/^the /, "");
+}
+
+function posterUrl(path) {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  return `${TMDB_BASE}${path}`;
+}
+
+export function createSchaffrillasController({
+  stage,
+  controls,
+  drawerBody,
+  summaryEl,
+  resultCountEl,
+  spoilerToggle,
+  backBtn,
+  onOpenLightbox,
+  onSyncSticky,
+  onHashChange,
+}) {
+  let loaded = false;
+  let loadPromise = null;
+  let videos = [];
+  let videoById = new Map();
+  let crossIndex = new Map(); // normTitle -> [{ videoId, videoTitle, sectionName, rank, isLast }]
+
+  const sfState = {
+    category: "All",
+    search: "",
+    selectedVideoId: "",
+    selectedSectionIdx: 0,
+    order: "asc", // "asc" (#1 -> Last) or "desc" (Last -> #1)
+    hideSpoilers: false,
+  };
+  let revealedKeys = new Set();
+  const history = [];
+
+  function pushHistory() {
+    history.push({
+      category: sfState.category,
+      search: sfState.search,
+      selectedVideoId: sfState.selectedVideoId,
+      selectedSectionIdx: sfState.selectedSectionIdx,
+      order: sfState.order,
+    });
+    if (history.length > 30) history.shift();
+    updateBackBtn();
+  }
+
+  function updateBackBtn() {
+    if (!backBtn) return;
+    backBtn.hidden = history.length === 0 && !sfState.selectedVideoId;
+  }
+
+  function buildCrossIndex() {
+    crossIndex.clear();
+    for (const v of videos) {
+      for (const sec of v.sections || []) {
+        for (const it of sec.items || []) {
+          const nk = normKey(it.title);
+          if (!nk || nk.length < 3) continue;
+          if (!crossIndex.has(nk)) crossIndex.set(nk, []);
+          crossIndex.get(nk).push({
+            videoId: v.id,
+            videoTitle: v.title,
+            sectionName: sec.name,
+            rank: it.rank,
+            isLast: Boolean(it.isLast),
+          });
+        }
+      }
+    }
+  }
+
+  async function ensureLoaded() {
+    if (loaded) return;
+    if (loadPromise) return loadPromise;
+    stage.innerHTML = `<div class="status-box">Loading Schaffrillas rankings…</div>`;
+    loadPromise = fetch("./schaffrillas-data.json?v=20261222a")
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((payload) => {
+        videos = Array.isArray(payload.videos) ? payload.videos : [];
+        videoById = new Map(videos.map((v) => [v.id, v]));
+        buildCrossIndex();
+        loaded = true;
+      })
+      .catch((err) => {
+        loadPromise = null;
+        throw err;
+      });
+    return loadPromise;
+  }
+
+  function mountDrawer() {
+    if (!drawerBody) return;
+    drawerBody.innerHTML = `
+      <div class="sf-drawer-group">
+        <label class="sf-drawer-label" for="sf-search-input">Search videos or ranked items</label>
+        <div class="sf-search-wrap">
+          <input id="sf-search-input" class="sf-search-input" type="search" placeholder="e.g. Shrek, Nolan, Rainbow Road…" value="${esc(sfState.search)}" autocomplete="off" />
+          <button id="sf-search-clear" class="sf-search-clear" type="button" ${sfState.search ? "" : "hidden"}>✕</button>
+        </div>
+      </div>
+
+      <div class="sf-drawer-group">
+        <div class="sf-drawer-label">Category</div>
+        <div class="sf-cat-pills" id="sf-cat-pills">
+          ${CATEGORIES.map(
+            (cat) =>
+              `<button type="button" class="sf-cat-pill${sfState.category === cat ? " active" : ""}" data-sf-cat="${esc(cat)}">${esc(cat)}</button>`
+          ).join("")}
+        </div>
+      </div>
+
+      <div class="sf-drawer-group">
+        <div class="sf-drawer-label">Jump to a ranking video</div>
+        <div class="sf-drawer-list" id="sf-drawer-list"></div>
+      </div>
+
+      <div class="sf-drawer-actions">
+        <button type="button" class="sf-reset-btn" id="sf-reset-btn">Show All Lists</button>
+      </div>
+    `;
+
+    const input = drawerBody.querySelector("#sf-search-input");
+    const clearBtn = drawerBody.querySelector("#sf-search-clear");
+    if (input) {
+      input.addEventListener("input", () => {
+        sfState.search = input.value;
+        if (clearBtn) clearBtn.hidden = !sfState.search;
+        updateDrawerList();
+        renderAll();
+        if (onHashChange) onHashChange();
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        sfState.search = "";
+        if (input) input.value = "";
+        clearBtn.hidden = true;
+        updateDrawerList();
+        renderAll();
+        if (onHashChange) onHashChange();
+      });
+    }
+
+    drawerBody.querySelector("#sf-cat-pills")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-sf-cat]");
+      if (!btn) return;
+      sfState.category = btn.dataset.sfCat;
+      if (sfState.selectedVideoId) {
+        pushHistory();
+        sfState.selectedVideoId = "";
+        sfState.selectedSectionIdx = 0;
+      }
+      drawerBody.querySelectorAll(".sf-cat-pill").forEach((el) => {
+        el.classList.toggle("active", el.dataset.sfCat === sfState.category);
+      });
+      updateDrawerList();
+      renderAll();
+      if (onHashChange) onHashChange();
+    });
+
+    drawerBody.querySelector("#sf-drawer-list")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-sf-vid]");
+      if (!btn) return;
+      selectVideo(btn.dataset.sfVid, 0);
+      // Close drawer if helper exists
+      document.getElementById("dock-backdrop")?.click();
+    });
+
+    drawerBody.querySelector("#sf-reset-btn")?.addEventListener("click", () => {
+      clearFilters();
+      document.getElementById("dock-backdrop")?.click();
+    });
+
+    updateDrawerList();
+  }
+
+  function updateDrawerList() {
+    const listEl = drawerBody?.querySelector("#sf-drawer-list");
+    if (!listEl) return;
+    const filtered = getFilteredVideos();
+    listEl.innerHTML = filtered
+      .map(
+        (v) =>
+          `<button type="button" class="sf-drawer-item${sfState.selectedVideoId === v.id ? " active" : ""}" data-sf-vid="${esc(v.id)}">
+            <span class="sf-drawer-item-title">${esc(v.title)}</span>
+            <span class="sf-drawer-item-meta">${esc(v.itemCount)}</span>
+          </button>`
+      )
+      .join("");
+  }
+
+  function getFilteredVideos() {
+    const q = sfState.search.trim().toLowerCase();
+    return videos.filter((v) => {
+      if (sfState.category !== "All" && v.category !== sfState.category) return false;
+      if (!q) return true;
+      if (v.title.toLowerCase().includes(q) || v.category.toLowerCase().includes(q)) return true;
+      return (v.sections || []).some((s) =>
+        (s.items || []).some((it) => it.title.toLowerCase().includes(q))
+      );
+    });
+  }
+
+  function getCrossItemMatches(q) {
+    const ql = q.trim().toLowerCase();
+    if (!ql || ql.length < 2) return [];
+    const hits = [];
+    for (const v of videos) {
+      if (sfState.category !== "All" && v.category !== sfState.category) continue;
+      for (let si = 0; si < (v.sections || []).length; si++) {
+        const sec = v.sections[si];
+        for (const it of sec.items || []) {
+          if (it.title.toLowerCase().includes(ql)) {
+            hits.push({
+              video: v,
+              sectionIdx: si,
+              sectionName: sec.name,
+              item: it,
+            });
+          }
+        }
+      }
+    }
+    return hits.slice(0, 80);
+  }
+
+  function selectVideo(id, sectionIdx = 0) {
+    if (!videoById.has(id)) return;
+    if (sfState.selectedVideoId !== id || sfState.selectedSectionIdx !== sectionIdx) {
+      pushHistory();
+    }
+    sfState.selectedVideoId = id;
+    sfState.selectedSectionIdx = sectionIdx;
+    revealedKeys.clear();
+    updateDrawerList();
+    renderAll();
+    updateBackBtn();
+    if (onHashChange) onHashChange();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function rankClass(rank, isLast) {
+    if (rank === 1) return "sf-rank-1";
+    if (rank === 2) return "sf-rank-2";
+    if (rank === 3) return "sf-rank-3";
+    if (isLast) return "sf-rank-last";
+    return "";
+  }
+
+  function renderSummary() {
+    if (!summaryEl) return;
+    if (sfState.selectedVideoId && videoById.has(sfState.selectedVideoId)) {
+      const v = videoById.get(sfState.selectedVideoId);
+      summaryEl.textContent = v.title;
+      if (resultCountEl) {
+        resultCountEl.textContent = `${v.itemCount} ranked items • ${v.category}`;
+      }
+      return;
+    }
+    const q = sfState.search.trim();
+    const filtered = getFilteredVideos();
+    summaryEl.textContent = q
+      ? `Search: “${q}”`
+      : sfState.category === "All"
+        ? "All Ranking Videos"
+        : sfState.category;
+    if (resultCountEl) {
+      const totalItems = filtered.reduce((acc, v) => acc + v.itemCount, 0);
+      resultCountEl.textContent = `${filtered.length} videos • ${totalItems.toLocaleString()} items`;
+    }
+  }
+
+  function renderCategoryBar() {
+    return `<div class="sf-cat-bar" role="tablist" aria-label="Filter ranking categories">
+      ${CATEGORIES.map(
+        (cat) =>
+          `<button type="button" role="tab" aria-selected="${sfState.category === cat}" class="sf-cat-pill${sfState.category === cat ? " active" : ""}" data-sf-cat="${esc(cat)}">${esc(cat)}</button>`
+      ).join("")}
+    </div>`;
+  }
+
+  function renderDirectory() {
+    const q = sfState.search.trim();
+    const filteredVideos = getFilteredVideos();
+    const itemHits = q ? getCrossItemMatches(q) : [];
+
+    let hitsHtml = "";
+    if (q && itemHits.length) {
+      hitsHtml = `
+        <div class="section-banner sf-section-banner">
+          <span>Matching Items</span>
+          <span class="section-count">${itemHits.length}${itemHits.length === 80 ? "+" : ""}</span>
+        </div>
+        <div class="sf-hit-list">
+          ${itemHits
+            .map(({ video, sectionIdx, sectionName, item }) => {
+              const rCls = rankClass(item.rank, item.isLast);
+              const imgHtml = item.poster
+                ? `<img class="card-poster sf-thumb" src="${esc(posterUrl(item.poster))}" alt="${esc(item.title)}" loading="lazy" decoding="async" data-action="poster" data-poster-path="${esc(item.poster)}" data-poster-title="${esc(item.title)}" />`
+                : `<span class="sf-rank-badge ${rCls}">#${item.rank}</span>`;
+              return `<button type="button" class="nominee-card sf-card sf-hit-card" data-sf-vid="${esc(video.id)}" data-sf-sec="${sectionIdx}">
+                <div class="sf-hit-main">
+                  ${imgHtml}
+                  <div class="sf-hit-body">
+                    <div class="sf-hit-top">
+                      <span class="sf-rank-pill ${rCls}">#${item.rank}${item.isLast ? " · LAST" : ""}</span>
+                      ${item.rating ? `<span class="sf-rating-pill">${esc(item.rating)}</span>` : ""}
+                    </div>
+                    <h3 class="card-title">${esc(item.title)}</h3>
+                    <p class="card-sub">${esc(video.title)}${sectionName && sectionName !== "Ranking" ? ` › ${esc(sectionName)}` : ""}</p>
+                  </div>
+                </div>
+              </button>`;
+            })
+            .join("")}
+        </div>
+      `;
+    }
+
+    const cardsHtml = filteredVideos.length
+      ? filteredVideos
+          .map((v) => {
+            const firstSec = (v.sections || [])[0];
+            const previewTop = firstSec?.items?.[0]?.title || "";
+            const metaParts = [v.airDate, v.runtime, `${v.itemCount} items`].filter(Boolean);
+            return `<button type="button" class="nominee-card sf-video-card" data-sf-vid="${esc(v.id)}">
+              <div class="card-eyebrow">
+                <span class="card-year sf-cat-tag">${esc(v.category)}</span>
+                <span class="badge sf-count-badge">${v.itemCount} ranked</span>
+              </div>
+              <h3 class="card-title sf-video-title">${esc(v.title)}</h3>
+              <p class="card-sub">${esc(metaParts.join(" • "))}</p>
+              ${
+                previewTop && !sfState.hideSpoilers
+                  ? `<p class="sf-video-peek">#1: ${esc(previewTop)}</p>`
+                  : sfState.hideSpoilers
+                    ? `<p class="sf-video-peek sf-blurred-peek">#1 hidden (spoilers off)</p>`
+                    : ""
+              }
+            </button>`;
+          })
+          .join("")
+      : `<div class="status-box">No ranking videos match your current filter.</div>`;
+
+    stage.innerHTML = `
+      ${renderCategoryBar()}
+      ${hitsHtml}
+      <div class="section-banner sf-section-banner">
+        <span>${sfState.category === "All" ? "All Ranking Videos" : esc(sfState.category)}</span>
+        <span class="section-count">${filteredVideos.length}</span>
+      </div>
+      <div class="sf-video-grid">${cardsHtml}</div>
+    `;
+  }
+
+  function renderVideoDetail() {
+    const v = videoById.get(sfState.selectedVideoId);
+    if (!v) {
+      sfState.selectedVideoId = "";
+      renderDirectory();
+      return;
+    }
+    const sections = v.sections || [];
+    const secIdx = Math.min(sfState.selectedSectionIdx, Math.max(0, sections.length - 1));
+    const sec = sections[secIdx];
+    const rawItems = sec?.items || [];
+    const items = sfState.order === "desc" ? [...rawItems].reverse() : rawItems;
+
+    const tabsHtml =
+      sections.length > 1
+        ? `<div class="sf-sec-tabs">
+            ${sections
+              .map(
+                (s, i) =>
+                  `<button type="button" class="sf-sec-tab${i === secIdx ? " active" : ""}" data-sf-sec-tab="${i}">${esc(s.name)} <span class="sf-tab-count">${s.items.length}</span></button>`
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    const metaParts = [v.category, v.airDate, v.runtime, `${rawItems.length} entries`].filter(Boolean);
+
+    const listHtml = items
+      .map((it) => {
+        const nk = normKey(it.title);
+        const rCls = rankClass(it.rank, it.isLast);
+        const revealKey = `${v.id}:${secIdx}:${it.rank}`;
+        const isSpoiler =
+          sfState.hideSpoilers &&
+          !revealedKeys.has(revealKey) &&
+          (it.rank === 1 || it.isLast);
+
+        const others = (crossIndex.get(nk) || []).filter((ref) => ref.videoId !== v.id);
+        const crossHtml = others.length
+          ? `<div class="sf-cross-links">
+              ${others
+                .slice(0, 4)
+                .map(
+                  (ref) =>
+                    `<button type="button" class="person-chip sf-cross-chip" data-sf-jump="${esc(ref.videoId)}" title="Ranked #${ref.rank} in ${esc(ref.videoTitle)}">#${ref.rank} in ${esc(ref.videoTitle.replace(/^Every\s+/i, "").replace(/\s+Ranked$/i, ""))}</button>`
+                )
+                .join("")}
+              ${others.length > 4 ? `<span class="sf-cross-more">+${others.length - 4} more</span>` : ""}
+            </div>`
+          : "";
+
+        const imgHtml = it.poster
+          ? `<img class="card-poster sf-thumb" src="${esc(posterUrl(it.poster))}" alt="${esc(it.title)}" loading="lazy" decoding="async" data-action="poster" data-poster-path="${esc(it.poster)}" data-poster-title="${esc(it.title)}" />`
+          : "";
+
+        return `<div class="nominee-card sf-card sf-item-card${it.rank === 1 ? " sf-top-pick" : ""}${it.isLast ? " sf-last-pick" : ""}${it.postVideo ? " sf-post-video" : ""}${isSpoiler ? " sf-spoiler-blur" : ""}" data-sf-reveal="${esc(revealKey)}">
+          <div class="sf-item-row">
+            <div class="sf-rank-col">
+              <span class="sf-rank-badge ${rCls}">#${it.rank}</span>
+              ${it.isLast ? `<span class="sf-last-tag">LAST</span>` : ""}
+            </div>
+            ${imgHtml}
+            <div class="sf-item-body">
+              <div class="sf-item-title-row">
+                <h3 class="card-title sf-item-title">${esc(it.title)}</h3>
+                <div class="sf-item-pills">
+                  ${it.rating ? `<span class="sf-rating-pill">${esc(it.rating)}</span>` : ""}
+                  ${it.postVideo ? `<span class="sf-post-pill" title="Added after the original video release">Post-video</span>` : ""}
+                </div>
+              </div>
+              ${it.note ? `<p class="card-sub sf-item-note">${esc(it.note)}</p>` : ""}
+              ${crossHtml}
+            </div>
+          </div>
+          ${isSpoiler ? `<div class="sf-spoiler-overlay">Tap to reveal #${it.isLast ? "last" : "1"}</div>` : ""}
+        </div>`;
+      })
+      .join("");
+
+    stage.innerHTML = `
+      <div class="sf-video-hero">
+        <div class="sf-hero-top">
+          <div>
+            <p class="sf-hero-meta">${esc(metaParts.join(" • "))}</p>
+            <h2 class="sf-hero-title">${esc(v.title)}</h2>
+          </div>
+          <div class="sf-hero-actions">
+            <button type="button" class="trivia-nav-btn sf-order-btn" id="sf-order-btn">
+              ${sfState.order === "asc" ? "↓ #1 → Last" : "↑ Last → #1"}
+            </button>
+          </div>
+        </div>
+        <div class="sf-hero-links">
+          <a class="view-full-link sf-ext-link" href="${esc(v.youtubeSearchUrl)}" target="_blank" rel="noopener" data-action="external">▶ Find on YouTube ↗</a>
+          <a class="view-full-link sf-ext-link" href="${esc(v.wikiUrl)}" target="_blank" rel="noopener" data-action="external">Open Wiki page ↗</a>
+        </div>
+        ${tabsHtml}
+      </div>
+      <div class="sf-item-list">${listHtml}</div>
+    `;
+  }
+
+  function renderAll() {
+    if (!loaded) return;
+    renderSummary();
+    updateBackBtn();
+    if (sfState.selectedVideoId) {
+      renderVideoDetail();
+    } else {
+      renderDirectory();
+    }
+    if (onSyncSticky) onSyncSticky();
+  }
+
+  // Event delegation on stage
+  stage.addEventListener("click", (e) => {
+    // Only handle clicks when our UI is rendered
+    if (!stage.querySelector(".sf-video-grid, .sf-video-hero, .sf-cat-bar")) return;
+
+    const poster = e.target.closest("[data-action='poster']");
+    if (poster) {
+      e.stopPropagation();
+      if (onOpenLightbox) onOpenLightbox(poster, poster.dataset.posterPath, poster.dataset.posterTitle);
+      return;
+    }
+
+    const ext = e.target.closest("[data-action='external']");
+    if (ext) return;
+
+    const catBtn = e.target.closest("[data-sf-cat]");
+    if (catBtn) {
+      sfState.category = catBtn.dataset.sfCat;
+      drawerBody?.querySelectorAll(".sf-cat-pill").forEach((el) => {
+        el.classList.toggle("active", el.dataset.sfCat === sfState.category);
+      });
+      updateDrawerList();
+      renderAll();
+      if (onHashChange) onHashChange();
+      return;
+    }
+
+    const orderBtn = e.target.closest("#sf-order-btn");
+    if (orderBtn) {
+      sfState.order = sfState.order === "asc" ? "desc" : "asc";
+      renderAll();
+      if (onHashChange) onHashChange();
+      return;
+    }
+
+    const tabBtn = e.target.closest("[data-sf-sec-tab]");
+    if (tabBtn) {
+      sfState.selectedSectionIdx = Number(tabBtn.dataset.sfSecTab) || 0;
+      revealedKeys.clear();
+      renderAll();
+      if (onHashChange) onHashChange();
+      return;
+    }
+
+    const jumpBtn = e.target.closest("[data-sf-jump]");
+    if (jumpBtn) {
+      e.stopPropagation();
+      selectVideo(jumpBtn.dataset.sfJump, 0);
+      return;
+    }
+
+    const spoilerCard = e.target.closest(".sf-spoiler-blur");
+    if (spoilerCard) {
+      revealedKeys.add(spoilerCard.dataset.sfReveal);
+      renderAll();
+      return;
+    }
+
+    const vidCard = e.target.closest("[data-sf-vid]");
+    if (vidCard) {
+      const sec = Number(vidCard.dataset.sfSec || 0);
+      selectVideo(vidCard.dataset.sfVid, sec);
+    }
+  });
+
+  function reset() {
+    sfState.category = "All";
+    sfState.search = "";
+    sfState.selectedVideoId = "";
+    sfState.selectedSectionIdx = 0;
+    sfState.order = "asc";
+    revealedKeys.clear();
+    history.length = 0;
+    if (spoilerToggle) spoilerToggle.checked = sfState.hideSpoilers;
+    updateDrawerList();
+    renderAll();
+  }
+
+  function clearFilters() {
+    sfState.category = "All";
+    sfState.search = "";
+    sfState.selectedVideoId = "";
+    sfState.selectedSectionIdx = 0;
+    revealedKeys.clear();
+    const input = drawerBody?.querySelector("#sf-search-input");
+    if (input) input.value = "";
+    const clearBtn = drawerBody?.querySelector("#sf-search-clear");
+    if (clearBtn) clearBtn.hidden = true;
+    drawerBody?.querySelectorAll(".sf-cat-pill").forEach((el) => {
+      el.classList.toggle("active", el.dataset.sfCat === "All");
+    });
+    updateDrawerList();
+    renderAll();
+    if (onHashChange) onHashChange();
+  }
+
+  function setHideSpoilers(v) {
+    sfState.hideSpoilers = Boolean(v);
+    revealedKeys.clear();
+    renderAll();
+    if (onHashChange) onHashChange();
+  }
+
+  function hasBackHistory() {
+    return history.length > 0 || Boolean(sfState.selectedVideoId);
+  }
+
+  function goBack() {
+    if (history.length > 0) {
+      const prev = history.pop();
+      Object.assign(sfState, prev);
+    } else if (sfState.selectedVideoId) {
+      sfState.selectedVideoId = "";
+      sfState.selectedSectionIdx = 0;
+    } else {
+      return false;
+    }
+    revealedKeys.clear();
+    updateDrawerList();
+    renderAll();
+    if (onHashChange) onHashChange();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return true;
+  }
+
+  function getHashParams() {
+    const p = new URLSearchParams();
+    if (sfState.category !== "All") p.set("cat", sfState.category);
+    if (sfState.search) p.set("q", sfState.search);
+    if (sfState.selectedVideoId) p.set("v", sfState.selectedVideoId);
+    if (sfState.selectedSectionIdx > 0) p.set("s", String(sfState.selectedSectionIdx));
+    if (sfState.order !== "asc") p.set("ord", sfState.order);
+    if (sfState.hideSpoilers) p.set("spoilers", "0");
+    return p;
+  }
+
+  function applyHashParams(p) {
+    const cat = p.get("cat");
+    if (cat && CATEGORIES.includes(cat)) sfState.category = cat;
+    const q = p.get("q");
+    if (q != null) sfState.search = q;
+    const v = p.get("v");
+    if (v && videoById.has(v)) sfState.selectedVideoId = v;
+    const s = p.get("s");
+    if (s != null) sfState.selectedSectionIdx = Math.max(0, Number(s) || 0);
+    const ord = p.get("ord");
+    if (ord === "asc" || ord === "desc") sfState.order = ord;
+    if (p.get("spoilers") === "0") {
+      sfState.hideSpoilers = true;
+      if (spoilerToggle) spoilerToggle.checked = true;
+    }
+  }
+
+  return {
+    ensureLoaded,
+    mountDrawer,
+    renderAll,
+    reset,
+    clearFilters,
+    setHideSpoilers,
+    goBack,
+    hasBackHistory,
+    getHashParams,
+    applyHashParams,
+  };
+}

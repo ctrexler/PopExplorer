@@ -119,6 +119,7 @@ const els = {
   winnersToggleLabel: document.getElementById("winners-toggle-label"),
   awardsDrawerBody: document.getElementById("awards-drawer-body"),
   tzDrawerBody: document.getElementById("tz-drawer-body"),
+  sfDrawerBody: document.getElementById("sf-drawer-body"),
   filtersPanel: document.getElementById("filters-panel"),
   dockBackdrop: document.getElementById("dock-backdrop"),
   filtersToggle: document.getElementById("filters-toggle"),
@@ -220,6 +221,10 @@ function isHomeMode() {
 
 function isTierZooMode() {
   return state.show === "tierzoo";
+}
+
+function isSchaffrillasMode() {
+  return state.show === "schaffrillas";
 }
 
 function getMediaUrl(pathOrId, size = "w92", isLogo = false) {
@@ -1865,6 +1870,7 @@ function renderFiltersSummary() {
       : state.ceremonies.find((c) => c.id === state.selectedCeremonyId)?.label || state.selectedDecade;
   const catText = state.selectedCategory || "No Category";
   const summary = `${ceremonyText} • ${catText}`;
+  if (isTierZooMode() || isSchaffrillasMode()) return;
   els.filtersSummary.textContent = summary;
   updateClearSelectionsButtons();
 }
@@ -1974,6 +1980,10 @@ function handleYearRangeInput(source) {
 function clearSelections() {
   if (isTierZooMode()) {
     tierZoo.clearFilters();
+    return;
+  }
+  if (isSchaffrillasMode()) {
+    schaffrillas.clearFilters();
     return;
   }
   state.sliderFiltering = false;
@@ -2515,6 +2525,11 @@ function resetToDefault({ keepHistory = false } = {}) {
     window.scrollTo({ top: 0, behavior: "smooth" });
     return Promise.resolve();
   }
+  if (isSchaffrillasMode()) {
+    schaffrillas.reset();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return Promise.resolve();
+  }
   if (inTriviaMode) {
     setTriviaMode(false);
   }
@@ -2558,6 +2573,14 @@ function resetToDefault({ keepHistory = false } = {}) {
 
 els.brandResetBtn.addEventListener("click", resetToDefault);
 els.backBtn.addEventListener("click", () => {
+  if (isSchaffrillasMode() && schaffrillas.hasBackHistory()) {
+    schaffrillas.goBack();
+    return;
+  }
+  if (isTierZooMode() && tierZoo.hasBackHistory()) {
+    tierZoo.goBack();
+    return;
+  }
   if (navHistory.length > 0) {
     window.history.back();
   } else {
@@ -2687,6 +2710,10 @@ els.winnersToggle.addEventListener("change", () => {
     tierZoo.setSTierOnly(els.winnersToggle.checked);
     return;
   }
+  if (isSchaffrillasMode()) {
+    schaffrillas.setHideSpoilers(els.winnersToggle.checked);
+    return;
+  }
   setWinnersOnly(els.winnersToggle.checked);
   renderStage();
 });
@@ -2707,6 +2734,7 @@ function updateBrandSwitchUI() {
   const game = isGameMode();
   const emmy = isEmmyMode();
   const tz = isTierZooMode();
+  const sf = isSchaffrillasMode();
   const home = isHomeMode();
   document.documentElement.setAttribute("data-show", state.show);
   if (els.brandIcon) {
@@ -2714,6 +2742,8 @@ function updateBrandSwitchUI() {
       els.brandIcon.innerHTML = `<span class="pop-logo-stack" aria-hidden="true"><span class="pop-logo-row"><span class="pop-tile pop-tile-oscars">★</span></span><span class="pop-logo-row"><span class="pop-tile pop-tile-tga">◆</span><span class="pop-tile pop-tile-emmys">✦</span></span></span>`;
     } else if (tz) {
       els.brandIcon.innerHTML = `<img src="./tierzoo-logo.jpg" class="tz-logo-img" alt="TierZoo" />`;
+    } else if (sf) {
+      els.brandIcon.textContent = "🦀";
     } else {
       els.brandIcon.textContent = game ? "◆" : emmy ? "✦" : "★";
     }
@@ -2723,26 +2753,39 @@ function updateBrandSwitchUI() {
       ? "PopExplorer"
       : tz
         ? "TierZoo Explorer"
-        : game
-          ? "Game Awards Explorer"
-          : emmy
-            ? "Emmy Explorer"
-            : "Oscar Explorer";
+        : sf
+          ? "Schaffrillas Rankings"
+          : game
+            ? "Game Awards Explorer"
+            : emmy
+              ? "Emmy Explorer"
+              : "Oscar Explorer";
   }
-  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy || tz;
+  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy || tz || sf;
   if (els.explorerControls) els.explorerControls.hidden = home || inTriviaMode;
   if (els.stage) els.stage.hidden = home || inTriviaMode;
   if (els.filtersToggle) els.filtersToggle.hidden = home || inTriviaMode;
   if (els.landingView) els.landingView.hidden = !home;
-  if (els.awardsDrawerBody) els.awardsDrawerBody.hidden = tz;
+  if (els.awardsDrawerBody) els.awardsDrawerBody.hidden = tz || sf;
   if (els.tzDrawerBody) els.tzDrawerBody.hidden = !tz;
+  if (els.sfDrawerBody) els.sfDrawerBody.hidden = !sf;
   if (els.winnersToggle) {
     const winnersWrap = els.winnersToggle.closest("label");
     if (winnersWrap) winnersWrap.hidden = false;
   }
-  if (els.winnersToggleLabel) els.winnersToggleLabel.textContent = tz ? "TierZoo Builds Only" : "Winners Only";
+  if (els.winnersToggleLabel) {
+    els.winnersToggleLabel.textContent = tz
+      ? "TierZoo Builds Only"
+      : sf
+        ? "Hide Spoilers"
+        : "Winners Only";
+  }
   if (els.filtersToggle) {
-    els.filtersToggle.textContent = tz ? "Filter Tier or Server" : "Change Time or Category";
+    els.filtersToggle.textContent = tz
+      ? "Filter Tier or Server"
+      : sf
+        ? "Browse or Search Lists"
+        : "Change Time or Category";
   }
   if (els.searchInput) {
     if (game) els.searchInput.placeholder = "Search game, studio, or person…";
@@ -2973,6 +3016,46 @@ const tierZoo = {
   getBuildCount: () => (_tzInst ? _tzInst.getBuildCount() : 0),
 };
 
+let _sfInst = null;
+let _sfPromise = null;
+async function ensureSchaffrillasController() {
+  if (_sfInst) return _sfInst;
+  if (!_sfPromise) {
+    _sfPromise = import("./schaffrillas.js?v=20261222b").then((mod) => {
+      _sfInst = mod.createSchaffrillasController({
+        stage: els.stage,
+        controls: els.explorerControls,
+        drawerBody: els.sfDrawerBody,
+        summaryEl: els.filtersSummary,
+        resultCountEl: els.resultCount,
+        spoilerToggle: els.winnersToggle,
+        backBtn: els.backBtn,
+        onOpenLightbox: (thumbEl, url, title) => openPosterLightbox(thumbEl, url, title, false),
+        onSyncSticky: () => syncStickyOffsets(),
+        onHashChange: () => syncUrlHash(),
+      });
+      return _sfInst;
+    });
+  }
+  return _sfPromise;
+}
+
+const schaffrillas = {
+  async ensureLoaded() {
+    const inst = await ensureSchaffrillasController();
+    return inst.ensureLoaded();
+  },
+  mountDrawer: () => _sfInst?.mountDrawer(),
+  renderAll: () => _sfInst?.renderAll(),
+  reset: () => _sfInst?.reset(),
+  clearFilters: () => _sfInst?.clearFilters(),
+  setHideSpoilers: (v) => _sfInst?.setHideSpoilers(v),
+  goBack: () => (_sfInst ? _sfInst.goBack() : false),
+  hasBackHistory: () => (_sfInst ? _sfInst.hasBackHistory() : false),
+  getHashParams: () => (_sfInst ? _sfInst.getHashParams() : new URLSearchParams()),
+  applyHashParams: (p) => _sfInst?.applyHashParams(p),
+};
+
 async function switchShow(showName, { fromPopstate = false, keepHistory = false } = {}) {
   closeBrandSwitchMenu();
   if (inTriviaMode) setTriviaMode(false);
@@ -2982,6 +3065,33 @@ async function switchShow(showName, { fromPopstate = false, keepHistory = false 
     state.show = "home";
     setFiltersCollapsed(true);
     updateBrandSwitchUI();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+
+  if (showName === "schaffrillas") {
+    if (els.landingView) els.landingView.hidden = true;
+    if (els.stage) els.stage.hidden = false;
+    els.personBannerWrap.hidden = true;
+    els.personBanner.hidden = true;
+    els.searchSwitchBtn.hidden = true;
+    renderCrossExplorerPills("");
+    try {
+      await schaffrillas.ensureLoaded();
+    } catch (err) {
+      els.stage.innerHTML = `<div class="status-box"><strong>Could not load Schaffrillas rankings:</strong> ${escapeHtml(err.message)}</div>`;
+      return;
+    }
+    state.show = "schaffrillas";
+    updateBrandSwitchUI();
+    schaffrillas.mountDrawer();
+    schaffrillas.reset();
+    if (!fromPopstate && !keepHistory) {
+      try {
+        window.history.pushState({ popExplorer: true, kind: "show", show: "schaffrillas" }, "");
+      } catch {}
+      syncUrlHash();
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
@@ -3182,6 +3292,10 @@ window.addEventListener("popstate", () => {
     tierZoo.goBack();
     return;
   }
+  if (isSchaffrillasMode() && schaffrillas.hasBackHistory()) {
+    schaffrillas.goBack();
+    return;
+  }
   if (navHistory.length > 0) {
     goBack();
     return;
@@ -3206,6 +3320,16 @@ function syncUrlHash() {
   if (isTierZooMode()) {
     const qs = tierZoo.getHashParams().toString();
     const nextHash = `#tierzoo${qs ? `?${qs}` : ""}`;
+    if (window.location.hash !== nextHash) {
+      try {
+        window.history.replaceState(window.history.state, "", nextHash);
+      } catch {}
+    }
+    return;
+  }
+  if (isSchaffrillasMode()) {
+    const qs = schaffrillas.getHashParams().toString();
+    const nextHash = `#schaffrillas${qs ? `?${qs}` : ""}`;
     if (window.location.hash !== nextHash) {
       try {
         window.history.replaceState(window.history.state, "", nextHash);
@@ -3244,7 +3368,7 @@ async function restoreFromUrlHash() {
   const raw = window.location.hash.replace(/^#/, "").trim();
   if (!raw) return;
   const [showPart, queryPart = ""] = raw.split("?");
-  if (!["oscars", "emmys", "gameawards", "tierzoo"].includes(showPart)) return;
+  if (!["oscars", "emmys", "gameawards", "tierzoo", "schaffrillas"].includes(showPart)) return;
 
   suppressHashSync = true;
   try {
@@ -3253,6 +3377,11 @@ async function restoreFromUrlHash() {
     if (showPart === "tierzoo") {
       tierZoo.applyHashParams(params);
       tierZoo.renderAll();
+      return;
+    }
+    if (showPart === "schaffrillas") {
+      schaffrillas.applyHashParams(params);
+      schaffrillas.renderAll();
       return;
     }
     const q = params.get("q") || "";
