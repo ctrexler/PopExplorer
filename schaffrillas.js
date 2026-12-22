@@ -32,7 +32,6 @@ export function createSchaffrillasController({
   drawerBody,
   summaryEl,
   resultCountEl,
-  spoilerToggle,
   backBtn,
   onOpenLightbox,
   onSyncSticky,
@@ -50,9 +49,8 @@ export function createSchaffrillasController({
     selectedVideoId: "",
     selectedSectionIdx: 0,
     order: "asc", // "asc" (#1 -> Last) or "desc" (Last -> #1)
-    hideSpoilers: false,
   };
-  let revealedKeys = new Set();
+  let expandedKey = null;
   const history = [];
 
   function pushHistory() {
@@ -96,7 +94,7 @@ export function createSchaffrillasController({
     if (loaded) return;
     if (loadPromise) return loadPromise;
     stage.innerHTML = `<div class="status-box">Loading Schaffrillas rankings…</div>`;
-    loadPromise = fetch("./schaffrillas-data.json?v=20261222a")
+    loadPromise = fetch("./schaffrillas-data.json?v=20261222c")
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -175,6 +173,7 @@ export function createSchaffrillasController({
         pushHistory();
         sfState.selectedVideoId = "";
         sfState.selectedSectionIdx = 0;
+        expandedKey = null;
       }
       drawerBody.querySelectorAll(".sf-cat-pill").forEach((el) => {
         el.classList.toggle("active", el.dataset.sfCat === sfState.category);
@@ -188,7 +187,6 @@ export function createSchaffrillasController({
       const btn = e.target.closest("[data-sf-vid]");
       if (!btn) return;
       selectVideo(btn.dataset.sfVid, 0);
-      // Close drawer if helper exists
       document.getElementById("dock-backdrop")?.click();
     });
 
@@ -257,7 +255,7 @@ export function createSchaffrillasController({
     }
     sfState.selectedVideoId = id;
     sfState.selectedSectionIdx = sectionIdx;
-    revealedKeys.clear();
+    expandedKey = null;
     updateDrawerList();
     renderAll();
     updateBackBtn();
@@ -356,13 +354,7 @@ export function createSchaffrillasController({
               </div>
               <h3 class="card-title sf-video-title">${esc(v.title)}</h3>
               <p class="card-sub">${esc(metaParts.join(" • "))}</p>
-              ${
-                previewTop && !sfState.hideSpoilers
-                  ? `<p class="sf-video-peek">#1: ${esc(previewTop)}</p>`
-                  : sfState.hideSpoilers
-                    ? `<p class="sf-video-peek sf-blurred-peek">#1 hidden (spoilers off)</p>`
-                    : ""
-              }
+              ${previewTop ? `<p class="sf-video-peek">#1: ${esc(previewTop)}</p>` : ""}
             </button>`;
           })
           .join("")
@@ -410,23 +402,23 @@ export function createSchaffrillasController({
       .map((it) => {
         const nk = normKey(it.title);
         const rCls = rankClass(it.rank, it.isLast);
-        const revealKey = `${v.id}:${secIdx}:${it.rank}`;
-        const isSpoiler =
-          sfState.hideSpoilers &&
-          !revealedKeys.has(revealKey) &&
-          (it.rank === 1 || it.isLast);
+        const key = `${v.id}:${secIdx}:${it.rank}`;
+        const isExpanded = expandedKey === key;
 
         const others = (crossIndex.get(nk) || []).filter((ref) => ref.videoId !== v.id);
         const crossHtml = others.length
-          ? `<div class="sf-cross-links">
-              ${others
-                .slice(0, 4)
-                .map(
-                  (ref) =>
-                    `<button type="button" class="person-chip sf-cross-chip" data-sf-jump="${esc(ref.videoId)}" title="Ranked #${ref.rank} in ${esc(ref.videoTitle)}">#${ref.rank} in ${esc(ref.videoTitle.replace(/^Every\s+/i, "").replace(/\s+Ranked$/i, ""))}</button>`
-                )
-                .join("")}
-              ${others.length > 4 ? `<span class="sf-cross-more">+${others.length - 4} more</span>` : ""}
+          ? `<div class="sf-detail-section">
+              <div class="sf-detail-label">Also Ranked In</div>
+              <div class="sf-cross-links">
+                ${others
+                  .slice(0, 6)
+                  .map(
+                    (ref) =>
+                      `<button type="button" class="person-chip sf-cross-chip" data-sf-jump="${esc(ref.videoId)}" title="Ranked #${ref.rank} in ${esc(ref.videoTitle)}">#${ref.rank} in ${esc(ref.videoTitle.replace(/^Every\s+/i, "").replace(/\s+Ranked$/i, ""))}</button>`
+                  )
+                  .join("")}
+                ${others.length > 6 ? `<span class="sf-cross-more">+${others.length - 6} more</span>` : ""}
+              </div>
             </div>`
           : "";
 
@@ -434,7 +426,13 @@ export function createSchaffrillasController({
           ? `<img class="card-poster sf-thumb" src="${esc(posterUrl(it.poster))}" alt="${esc(it.title)}" loading="lazy" decoding="async" data-action="poster" data-poster-path="${esc(it.poster)}" data-poster-title="${esc(it.title)}" />`
           : "";
 
-        return `<div class="nominee-card sf-card sf-item-card${it.rank === 1 ? " sf-top-pick" : ""}${it.isLast ? " sf-last-pick" : ""}${it.postVideo ? " sf-post-video" : ""}${isSpoiler ? " sf-spoiler-blur" : ""}" data-sf-reveal="${esc(revealKey)}">
+        const rationaleText =
+          it.summary ||
+          (it.postVideo ? "Added after the original video release (no script segment)." : "No script excerpt available for this entry.");
+
+        const hasDetails = Boolean(it.summary || it.note || it.postVideo || others.length);
+
+        return `<div role="button" tabindex="0" aria-expanded="${isExpanded}" class="nominee-card sf-card sf-item-card${it.rank === 1 ? " sf-top-pick" : ""}${it.isLast ? " sf-last-pick" : ""}${it.postVideo ? " sf-post-video" : ""}${isExpanded ? " expanded" : ""}" data-sf-expand="${esc(key)}">
           <div class="sf-item-row">
             <div class="sf-rank-col">
               <span class="sf-rank-badge ${rCls}">#${it.rank}</span>
@@ -449,11 +447,21 @@ export function createSchaffrillasController({
                   ${it.postVideo ? `<span class="sf-post-pill" title="Added after the original video release">Post-video</span>` : ""}
                 </div>
               </div>
-              ${it.note ? `<p class="card-sub sf-item-note">${esc(it.note)}</p>` : ""}
-              ${crossHtml}
             </div>
           </div>
-          ${isSpoiler ? `<div class="sf-spoiler-overlay">Tap to reveal #${it.isLast ? "last" : "1"}</div>` : ""}
+          ${
+            hasDetails
+              ? `<div class="card-details">
+                  <div class="card-details-inner">
+                    <div class="card-details-content sf-details-content">
+                      <div class="sf-rationale">${esc(rationaleText)}</div>
+                      ${it.note ? `<div class="sf-item-note-detail">${esc(it.note)}</div>` : ""}
+                      ${crossHtml}
+                    </div>
+                  </div>
+                </div>`
+              : ""
+          }
         </div>`;
       })
       .join("");
@@ -495,7 +503,6 @@ export function createSchaffrillasController({
 
   // Event delegation on stage
   stage.addEventListener("click", (e) => {
-    // Only handle clicks when our UI is rendered
     if (!stage.querySelector(".sf-video-grid, .sf-video-hero, .sf-cat-bar")) return;
 
     const poster = e.target.closest("[data-action='poster']");
@@ -531,7 +538,7 @@ export function createSchaffrillasController({
     const tabBtn = e.target.closest("[data-sf-sec-tab]");
     if (tabBtn) {
       sfState.selectedSectionIdx = Number(tabBtn.dataset.sfSecTab) || 0;
-      revealedKeys.clear();
+      expandedKey = null;
       renderAll();
       if (onHashChange) onHashChange();
       return;
@@ -544,10 +551,19 @@ export function createSchaffrillasController({
       return;
     }
 
-    const spoilerCard = e.target.closest(".sf-spoiler-blur");
-    if (spoilerCard) {
-      revealedKeys.add(spoilerCard.dataset.sfReveal);
-      renderAll();
+    const expandCard = e.target.closest("[data-sf-expand]");
+    if (expandCard) {
+      const k = expandCard.dataset.sfExpand;
+      const wasExpanded = expandedKey === k;
+      expandedKey = wasExpanded ? null : k;
+      stage.querySelectorAll(".sf-item-card.expanded").forEach((el) => {
+        el.classList.remove("expanded");
+        el.setAttribute("aria-expanded", "false");
+      });
+      if (!wasExpanded) {
+        expandCard.classList.add("expanded");
+        expandCard.setAttribute("aria-expanded", "true");
+      }
       return;
     }
 
@@ -558,15 +574,23 @@ export function createSchaffrillasController({
     }
   });
 
+  stage.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const expandCard = e.target.closest("[data-sf-expand]");
+    if (expandCard) {
+      e.preventDefault();
+      expandCard.click();
+    }
+  });
+
   function reset() {
     sfState.category = "All";
     sfState.search = "";
     sfState.selectedVideoId = "";
     sfState.selectedSectionIdx = 0;
     sfState.order = "asc";
-    revealedKeys.clear();
+    expandedKey = null;
     history.length = 0;
-    if (spoilerToggle) spoilerToggle.checked = sfState.hideSpoilers;
     updateDrawerList();
     renderAll();
   }
@@ -576,7 +600,7 @@ export function createSchaffrillasController({
     sfState.search = "";
     sfState.selectedVideoId = "";
     sfState.selectedSectionIdx = 0;
-    revealedKeys.clear();
+    expandedKey = null;
     const input = drawerBody?.querySelector("#sf-search-input");
     if (input) input.value = "";
     const clearBtn = drawerBody?.querySelector("#sf-search-clear");
@@ -585,13 +609,6 @@ export function createSchaffrillasController({
       el.classList.toggle("active", el.dataset.sfCat === "All");
     });
     updateDrawerList();
-    renderAll();
-    if (onHashChange) onHashChange();
-  }
-
-  function setHideSpoilers(v) {
-    sfState.hideSpoilers = Boolean(v);
-    revealedKeys.clear();
     renderAll();
     if (onHashChange) onHashChange();
   }
@@ -610,7 +627,7 @@ export function createSchaffrillasController({
     } else {
       return false;
     }
-    revealedKeys.clear();
+    expandedKey = null;
     updateDrawerList();
     renderAll();
     if (onHashChange) onHashChange();
@@ -625,7 +642,6 @@ export function createSchaffrillasController({
     if (sfState.selectedVideoId) p.set("v", sfState.selectedVideoId);
     if (sfState.selectedSectionIdx > 0) p.set("s", String(sfState.selectedSectionIdx));
     if (sfState.order !== "asc") p.set("ord", sfState.order);
-    if (sfState.hideSpoilers) p.set("spoilers", "0");
     return p;
   }
 
@@ -640,10 +656,6 @@ export function createSchaffrillasController({
     if (s != null) sfState.selectedSectionIdx = Math.max(0, Number(s) || 0);
     const ord = p.get("ord");
     if (ord === "asc" || ord === "desc") sfState.order = ord;
-    if (p.get("spoilers") === "0") {
-      sfState.hideSpoilers = true;
-      if (spoilerToggle) spoilerToggle.checked = true;
-    }
   }
 
   return {
@@ -652,7 +664,6 @@ export function createSchaffrillasController({
     renderAll,
     reset,
     clearFilters,
-    setHideSpoilers,
     goBack,
     hasBackHistory,
     getHashParams,

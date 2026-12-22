@@ -2710,10 +2710,6 @@ els.winnersToggle.addEventListener("change", () => {
     tierZoo.setSTierOnly(els.winnersToggle.checked);
     return;
   }
-  if (isSchaffrillasMode()) {
-    schaffrillas.setHideSpoilers(els.winnersToggle.checked);
-    return;
-  }
   setWinnersOnly(els.winnersToggle.checked);
   renderStage();
 });
@@ -2743,7 +2739,7 @@ function updateBrandSwitchUI() {
     } else if (tz) {
       els.brandIcon.innerHTML = `<img src="./tierzoo-logo.jpg" class="tz-logo-img" alt="TierZoo" />`;
     } else if (sf) {
-      els.brandIcon.textContent = "🦀";
+      els.brandIcon.innerHTML = `<img src="./schaffrillas-logo.jpg" class="tz-logo-img sf-logo-img" alt="Schaffrillas" />`;
     } else {
       els.brandIcon.textContent = game ? "◆" : emmy ? "✦" : "★";
     }
@@ -2771,14 +2767,10 @@ function updateBrandSwitchUI() {
   if (els.sfDrawerBody) els.sfDrawerBody.hidden = !sf;
   if (els.winnersToggle) {
     const winnersWrap = els.winnersToggle.closest("label");
-    if (winnersWrap) winnersWrap.hidden = false;
+    if (winnersWrap) winnersWrap.hidden = sf;
   }
   if (els.winnersToggleLabel) {
-    els.winnersToggleLabel.textContent = tz
-      ? "TierZoo Builds Only"
-      : sf
-        ? "Hide Spoilers"
-        : "Winners Only";
+    els.winnersToggleLabel.textContent = tz ? "TierZoo Builds Only" : "Winners Only";
   }
   if (els.filtersToggle) {
     els.filtersToggle.textContent = tz
@@ -3021,14 +3013,13 @@ let _sfPromise = null;
 async function ensureSchaffrillasController() {
   if (_sfInst) return _sfInst;
   if (!_sfPromise) {
-    _sfPromise = import("./schaffrillas.js?v=20261222b").then((mod) => {
+    _sfPromise = import("./schaffrillas.js?v=20261222c").then((mod) => {
       _sfInst = mod.createSchaffrillasController({
         stage: els.stage,
         controls: els.explorerControls,
         drawerBody: els.sfDrawerBody,
         summaryEl: els.filtersSummary,
         resultCountEl: els.resultCount,
-        spoilerToggle: els.winnersToggle,
         backBtn: els.backBtn,
         onOpenLightbox: (thumbEl, url, title) => openPosterLightbox(thumbEl, url, title, false),
         onSyncSticky: () => syncStickyOffsets(),
@@ -3049,7 +3040,6 @@ const schaffrillas = {
   renderAll: () => _sfInst?.renderAll(),
   reset: () => _sfInst?.reset(),
   clearFilters: () => _sfInst?.clearFilters(),
-  setHideSpoilers: (v) => _sfInst?.setHideSpoilers(v),
   goBack: () => (_sfInst ? _sfInst.goBack() : false),
   hasBackHistory: () => (_sfInst ? _sfInst.hasBackHistory() : false),
   getHashParams: () => (_sfInst ? _sfInst.getHashParams() : new URLSearchParams()),
