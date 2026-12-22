@@ -2750,7 +2750,7 @@ function updateBrandSwitchUI() {
       : tz
         ? "TierZoo Explorer"
         : sf
-          ? "Schaffrillas Rankings"
+          ? "Schaffrillas Explorer"
           : game
             ? "Game Awards Explorer"
             : emmy
@@ -2776,7 +2776,7 @@ function updateBrandSwitchUI() {
     els.filtersToggle.textContent = tz
       ? "Filter Tier or Server"
       : sf
-        ? "Browse or Search Lists"
+        ? "Lists / Search"
         : "Change Time or Category";
   }
   if (els.searchInput) {
@@ -3013,7 +3013,7 @@ let _sfPromise = null;
 async function ensureSchaffrillasController() {
   if (_sfInst) return _sfInst;
   if (!_sfPromise) {
-    _sfPromise = import("./schaffrillas.js?v=20261222c").then((mod) => {
+    _sfPromise = import("./schaffrillas.js?v=20261222k").then((mod) => {
       _sfInst = mod.createSchaffrillasController({
         stage: els.stage,
         controls: els.explorerControls,

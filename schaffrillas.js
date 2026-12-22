@@ -26,6 +26,11 @@ function posterUrl(path) {
   return `${TMDB_BASE}${path}`;
 }
 
+function extractYear(airDate) {
+  const m = String(airDate || "").match(/\b(19|20)\d{2}\b/);
+  return m ? m[0] : "";
+}
+
 export function createSchaffrillasController({
   stage,
   controls,
@@ -40,10 +45,12 @@ export function createSchaffrillasController({
   let loaded = false;
   let loadPromise = null;
   let videos = [];
+  let availableYears = [];
   let videoById = new Map();
   let crossIndex = new Map(); // normTitle -> [{ videoId, videoTitle, sectionName, rank, isLast }]
 
   const sfState = {
+    year: "All",
     category: "All",
     search: "",
     selectedVideoId: "",
@@ -55,6 +62,7 @@ export function createSchaffrillasController({
 
   function pushHistory() {
     history.push({
+      year: sfState.year,
       category: sfState.category,
       search: sfState.search,
       selectedVideoId: sfState.selectedVideoId,
@@ -94,13 +102,19 @@ export function createSchaffrillasController({
     if (loaded) return;
     if (loadPromise) return loadPromise;
     stage.innerHTML = `<div class="status-box">Loading Schaffrillas rankings…</div>`;
-    loadPromise = fetch("./schaffrillas-data.json?v=20261222c")
+    loadPromise = fetch("./schaffrillas-data.json?v=20261222j")
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
       .then((payload) => {
         videos = Array.isArray(payload.videos) ? payload.videos : [];
+        const yrSet = new Set();
+        for (const v of videos) {
+          v.year = extractYear(v.airDate);
+          if (v.year) yrSet.add(v.year);
+        }
+        availableYears = Array.from(yrSet).sort((a, b) => Number(b) - Number(a));
         videoById = new Map(videos.map((v) => [v.id, v]));
         buildCrossIndex();
         loaded = true;
@@ -115,41 +129,53 @@ export function createSchaffrillasController({
   function mountDrawer() {
     if (!drawerBody) return;
     drawerBody.innerHTML = `
-      <div class="sf-drawer-group">
-        <label class="sf-drawer-label" for="sf-search-input">Search videos or ranked items</label>
-        <div class="sf-search-wrap">
-          <input id="sf-search-input" class="sf-search-input" type="search" placeholder="e.g. Shrek, Nolan, Rainbow Road…" value="${esc(sfState.search)}" autocomplete="off" />
-          <button id="sf-search-clear" class="sf-search-clear" type="button" ${sfState.search ? "" : "hidden"}>✕</button>
+      <div class="drawer-columns">
+        <div class="wheel-col">
+          <div class="wheel-col-label"><span>Years</span></div>
+          <div id="sf-year-rail" class="drawer-list" role="tablist" aria-label="Years"></div>
+        </div>
+        <div class="wheel-col">
+          <div class="wheel-col-label"><span>Category</span></div>
+          <div id="sf-cat-rail" class="drawer-list" role="tablist" aria-label="Categories"></div>
+        </div>
+        <div class="wheel-col wheel-col-wide">
+          <div class="wheel-col-label"><span>Videos</span></div>
+          <div id="sf-video-rail" class="drawer-list" role="tablist" aria-label="Videos"></div>
         </div>
       </div>
-
-      <div class="sf-drawer-group">
-        <div class="sf-drawer-label">Category</div>
-        <div class="sf-cat-pills" id="sf-cat-pills">
-          ${CATEGORIES.map(
-            (cat) =>
-              `<button type="button" class="sf-cat-pill${sfState.category === cat ? " active" : ""}" data-sf-cat="${esc(cat)}">${esc(cat)}</button>`
-          ).join("")}
+      <div class="drawer-extras">
+        <div class="search-wrap">
+          <form id="sf-search-form" class="toolbar">
+            <label class="search-box">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input id="sf-search-input" type="search" placeholder="Search videos or ranked items…" value="${esc(sfState.search)}" autocomplete="off" />
+              <button id="sf-search-clear" class="search-clear-btn" type="button" ${sfState.search ? "" : "hidden"}>Clear Search</button>
+            </label>
+            <button class="search-submit-btn" type="submit">Search</button>
+          </form>
         </div>
-      </div>
-
-      <div class="sf-drawer-group">
-        <div class="sf-drawer-label">Jump to a ranking video</div>
-        <div class="sf-drawer-list" id="sf-drawer-list"></div>
-      </div>
-
-      <div class="sf-drawer-actions">
-        <button type="button" class="sf-reset-btn" id="sf-reset-btn">Show All Lists</button>
       </div>
     `;
 
+    const form = drawerBody.querySelector("#sf-search-form");
     const input = drawerBody.querySelector("#sf-search-input");
     const clearBtn = drawerBody.querySelector("#sf-search-clear");
+
+    if (form) {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (input) sfState.search = input.value;
+        updateDrawerRails();
+        renderAll();
+        if (onHashChange) onHashChange();
+        document.getElementById("dock-backdrop")?.click();
+      });
+    }
     if (input) {
       input.addEventListener("input", () => {
         sfState.search = input.value;
         if (clearBtn) clearBtn.hidden = !sfState.search;
-        updateDrawerList();
+        updateDrawerRails();
         renderAll();
         if (onHashChange) onHashChange();
       });
@@ -159,13 +185,28 @@ export function createSchaffrillasController({
         sfState.search = "";
         if (input) input.value = "";
         clearBtn.hidden = true;
-        updateDrawerList();
+        updateDrawerRails();
         renderAll();
         if (onHashChange) onHashChange();
       });
     }
 
-    drawerBody.querySelector("#sf-cat-pills")?.addEventListener("click", (e) => {
+    drawerBody.querySelector("#sf-year-rail")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-sf-year]");
+      if (!btn) return;
+      sfState.year = btn.dataset.sfYear;
+      if (sfState.selectedVideoId) {
+        pushHistory();
+        sfState.selectedVideoId = "";
+        sfState.selectedSectionIdx = 0;
+        expandedKey = null;
+      }
+      updateDrawerRails();
+      renderAll();
+      if (onHashChange) onHashChange();
+    });
+
+    drawerBody.querySelector("#sf-cat-rail")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-sf-cat]");
       if (!btn) return;
       sfState.category = btn.dataset.sfCat;
@@ -175,47 +216,65 @@ export function createSchaffrillasController({
         sfState.selectedSectionIdx = 0;
         expandedKey = null;
       }
-      drawerBody.querySelectorAll(".sf-cat-pill").forEach((el) => {
-        el.classList.toggle("active", el.dataset.sfCat === sfState.category);
-      });
-      updateDrawerList();
+      updateDrawerRails();
       renderAll();
       if (onHashChange) onHashChange();
     });
 
-    drawerBody.querySelector("#sf-drawer-list")?.addEventListener("click", (e) => {
+    drawerBody.querySelector("#sf-video-rail")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-sf-vid]");
       if (!btn) return;
       selectVideo(btn.dataset.sfVid, 0);
       document.getElementById("dock-backdrop")?.click();
     });
 
-    drawerBody.querySelector("#sf-reset-btn")?.addEventListener("click", () => {
-      clearFilters();
-      document.getElementById("dock-backdrop")?.click();
-    });
+    updateDrawerRails();
+  }
 
-    updateDrawerList();
+  function updateDrawerRails() {
+    if (!drawerBody) return;
+    const yearRail = drawerBody.querySelector("#sf-year-rail");
+    const catRail = drawerBody.querySelector("#sf-cat-rail");
+    const videoRail = drawerBody.querySelector("#sf-video-rail");
+
+    if (yearRail) {
+      const yrOpts = ["All", ...availableYears];
+      yearRail.innerHTML = yrOpts
+        .map(
+          (yr) =>
+            `<button type="button" class="pill${sfState.year === yr ? " active" : ""}" data-sf-year="${esc(yr)}">${yr === "All" ? "All Years" : esc(yr)}</button>`
+        )
+        .join("");
+    }
+
+    if (catRail) {
+      catRail.innerHTML = CATEGORIES.map(
+        (cat) =>
+          `<button type="button" class="pill${sfState.category === cat ? " active" : ""}" data-sf-cat="${esc(cat)}">${esc(cat)}</button>`
+      ).join("");
+    }
+
+    if (videoRail) {
+      const filtered = getFilteredVideos();
+      videoRail.innerHTML = filtered.length
+        ? filtered
+            .map(
+              (v) =>
+                `<button type="button" class="pill${sfState.selectedVideoId === v.id ? " active" : ""}" data-sf-vid="${esc(v.id)}">${esc(v.title)}</button>`
+            )
+            .join("")
+        : `<span class="sf-drawer-empty">No matching videos</span>`;
+    }
   }
 
   function updateDrawerList() {
-    const listEl = drawerBody?.querySelector("#sf-drawer-list");
-    if (!listEl) return;
-    const filtered = getFilteredVideos();
-    listEl.innerHTML = filtered
-      .map(
-        (v) =>
-          `<button type="button" class="sf-drawer-item${sfState.selectedVideoId === v.id ? " active" : ""}" data-sf-vid="${esc(v.id)}">
-            <span class="sf-drawer-item-title">${esc(v.title)}</span>
-            <span class="sf-drawer-item-meta">${esc(v.itemCount)}</span>
-          </button>`
-      )
-      .join("");
+    updateDrawerRails();
   }
 
   function getFilteredVideos() {
     const q = sfState.search.trim().toLowerCase();
     return videos.filter((v) => {
+      if (sfState.year !== "All" && v.year !== sfState.year) return false;
       if (sfState.category !== "All" && v.category !== sfState.category) return false;
       if (!q) return true;
       if (v.title.toLowerCase().includes(q) || v.category.toLowerCase().includes(q)) return true;
@@ -230,6 +289,7 @@ export function createSchaffrillasController({
     if (!ql || ql.length < 2) return [];
     const hits = [];
     for (const v of videos) {
+      if (sfState.year !== "All" && v.year !== sfState.year) continue;
       if (sfState.category !== "All" && v.category !== sfState.category) continue;
       for (let si = 0; si < (v.sections || []).length; si++) {
         const sec = v.sections[si];
@@ -283,11 +343,13 @@ export function createSchaffrillasController({
     }
     const q = sfState.search.trim();
     const filtered = getFilteredVideos();
+    const yrLabel = sfState.year === "All" ? "" : sfState.year;
+    const catLabel = sfState.category === "All" ? "All Ranking Videos" : sfState.category;
     summaryEl.textContent = q
       ? `Search: “${q}”`
-      : sfState.category === "All"
-        ? "All Ranking Videos"
-        : sfState.category;
+      : yrLabel
+        ? `${yrLabel} • ${catLabel}`
+        : catLabel;
     if (resultCountEl) {
       const totalItems = filtered.reduce((acc, v) => acc + v.itemCount, 0);
       resultCountEl.textContent = `${filtered.length} videos • ${totalItems.toLocaleString()} items`;
@@ -423,14 +485,26 @@ export function createSchaffrillasController({
           : "";
 
         const imgHtml = it.poster
-          ? `<img class="card-poster sf-thumb" src="${esc(posterUrl(it.poster))}" alt="${esc(it.title)}" loading="lazy" decoding="async" data-action="poster" data-poster-path="${esc(it.poster)}" data-poster-title="${esc(it.title)}" />`
+          ? `<img class="card-poster sf-thumb" src="${esc(posterUrl(it.poster))}" alt="${esc(it.title)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.remove();" data-action="poster" data-poster-path="${esc(it.poster)}" data-poster-title="${esc(it.title)}" />`
           : "";
 
-        const rationaleText =
-          it.summary ||
-          (it.postVideo ? "Added after the original video release (no script segment)." : "No script excerpt available for this entry.");
+        const rationaleText = it.summary
+          ? `“${it.summary}”`
+          : it.postVideo
+            ? "Added after the original video release (no script segment)."
+            : "No script excerpt available for this entry.";
 
-        const hasDetails = Boolean(it.summary || it.note || it.postVideo || others.length);
+        const pointsHtml =
+          Array.isArray(it.points) && it.points.length
+            ? `<div class="sf-detail-section">
+                <div class="sf-detail-label">Main Points</div>
+                <ul class="sf-points-list">
+                  ${it.points.map((pt) => `<li>${esc(pt)}</li>`).join("")}
+                </ul>
+              </div>`
+            : "";
+
+        const hasDetails = Boolean(it.summary || (it.points && it.points.length) || it.note || it.postVideo || others.length);
 
         return `<div role="button" tabindex="0" aria-expanded="${isExpanded}" class="nominee-card sf-card sf-item-card${it.rank === 1 ? " sf-top-pick" : ""}${it.isLast ? " sf-last-pick" : ""}${it.postVideo ? " sf-post-video" : ""}${isExpanded ? " expanded" : ""}" data-sf-expand="${esc(key)}">
           <div class="sf-item-row">
@@ -455,6 +529,7 @@ export function createSchaffrillasController({
                   <div class="card-details-inner">
                     <div class="card-details-content sf-details-content">
                       <div class="sf-rationale">${esc(rationaleText)}</div>
+                      ${pointsHtml}
                       ${it.note ? `<div class="sf-item-note-detail">${esc(it.note)}</div>` : ""}
                       ${crossHtml}
                     </div>
@@ -584,6 +659,7 @@ export function createSchaffrillasController({
   });
 
   function reset() {
+    sfState.year = "All";
     sfState.category = "All";
     sfState.search = "";
     sfState.selectedVideoId = "";
@@ -591,11 +667,12 @@ export function createSchaffrillasController({
     sfState.order = "asc";
     expandedKey = null;
     history.length = 0;
-    updateDrawerList();
+    updateDrawerRails();
     renderAll();
   }
 
   function clearFilters() {
+    sfState.year = "All";
     sfState.category = "All";
     sfState.search = "";
     sfState.selectedVideoId = "";
@@ -605,10 +682,7 @@ export function createSchaffrillasController({
     if (input) input.value = "";
     const clearBtn = drawerBody?.querySelector("#sf-search-clear");
     if (clearBtn) clearBtn.hidden = true;
-    drawerBody?.querySelectorAll(".sf-cat-pill").forEach((el) => {
-      el.classList.toggle("active", el.dataset.sfCat === "All");
-    });
-    updateDrawerList();
+    updateDrawerRails();
     renderAll();
     if (onHashChange) onHashChange();
   }
@@ -628,7 +702,7 @@ export function createSchaffrillasController({
       return false;
     }
     expandedKey = null;
-    updateDrawerList();
+    updateDrawerRails();
     renderAll();
     if (onHashChange) onHashChange();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -637,6 +711,7 @@ export function createSchaffrillasController({
 
   function getHashParams() {
     const p = new URLSearchParams();
+    if (sfState.year !== "All") p.set("yr", sfState.year);
     if (sfState.category !== "All") p.set("cat", sfState.category);
     if (sfState.search) p.set("q", sfState.search);
     if (sfState.selectedVideoId) p.set("v", sfState.selectedVideoId);
@@ -646,6 +721,8 @@ export function createSchaffrillasController({
   }
 
   function applyHashParams(p) {
+    const yr = p.get("yr");
+    if (yr && availableYears.includes(yr)) sfState.year = yr;
     const cat = p.get("cat");
     if (cat && CATEGORIES.includes(cat)) sfState.category = cat;
     const q = p.get("q");
