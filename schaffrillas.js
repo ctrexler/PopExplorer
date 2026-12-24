@@ -1,4 +1,10 @@
 const CATEGORIES = ["All", "Movies", "Directors & Actors", "TV & Animation", "Gaming", "Misc"];
+const RANK_FILTERS = [
+  { id: "1", label: "1st Place", title: "1st Place Rankings", cls: "sf-rank-1" },
+  { id: "2", label: "2nd Place", title: "2nd Place Rankings", cls: "sf-rank-2" },
+  { id: "3", label: "3rd Place", title: "3rd Place Rankings", cls: "sf-rank-3" },
+  { id: "last", label: "Last Place", title: "Last Place Rankings", cls: "sf-rank-last" },
+];
 const TMDB_BASE = "https://image.tmdb.org/t/p/w185";
 
 function esc(str) {
@@ -52,6 +58,7 @@ export function createSchaffrillasController({
   const sfState = {
     year: "All",
     category: "All",
+    rankFilter: "", // "" | "1" | "2" | "3" | "last"
     search: "",
     selectedVideoId: "",
     selectedSectionIdx: 0,
@@ -64,6 +71,7 @@ export function createSchaffrillasController({
     history.push({
       year: sfState.year,
       category: sfState.category,
+      rankFilter: sfState.rankFilter,
       search: sfState.search,
       selectedVideoId: sfState.selectedVideoId,
       selectedSectionIdx: sfState.selectedSectionIdx,
@@ -144,6 +152,13 @@ export function createSchaffrillasController({
         </div>
       </div>
       <div class="drawer-extras">
+        <div class="sf-drawer-group sf-placement-group">
+          <div class="sf-placement-header">
+            <span class="sf-drawer-label">Placement</span>
+            <button id="sf-rank-clear" class="sf-rank-clear-btn" type="button" ${sfState.rankFilter ? "" : "hidden"}>Clear</button>
+          </div>
+          <div id="sf-rank-pills" class="sf-rank-pills" role="group" aria-label="Filter by ranking placement"></div>
+        </div>
         <div class="search-wrap">
           <form id="sf-search-form" class="toolbar">
             <label class="search-box">
@@ -221,6 +236,32 @@ export function createSchaffrillasController({
       if (onHashChange) onHashChange();
     });
 
+    drawerBody.querySelector("#sf-rank-pills")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-sf-rank]");
+      if (!btn) return;
+      const next = btn.dataset.sfRank;
+      const prevRank = sfState.rankFilter;
+      sfState.rankFilter = prevRank === next ? "" : next;
+      if (sfState.selectedVideoId) {
+        pushHistory();
+        sfState.selectedVideoId = "";
+        sfState.selectedSectionIdx = 0;
+      }
+      expandedKey = null;
+      updateDrawerRails();
+      renderAll();
+      if (onHashChange) onHashChange();
+    });
+
+    drawerBody.querySelector("#sf-rank-clear")?.addEventListener("click", () => {
+      if (!sfState.rankFilter) return;
+      sfState.rankFilter = "";
+      expandedKey = null;
+      updateDrawerRails();
+      renderAll();
+      if (onHashChange) onHashChange();
+    });
+
     drawerBody.querySelector("#sf-video-rail")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-sf-vid]");
       if (!btn) return;
@@ -236,6 +277,8 @@ export function createSchaffrillasController({
     const yearRail = drawerBody.querySelector("#sf-year-rail");
     const catRail = drawerBody.querySelector("#sf-cat-rail");
     const videoRail = drawerBody.querySelector("#sf-video-rail");
+    const rankPills = drawerBody.querySelector("#sf-rank-pills");
+    const rankClear = drawerBody.querySelector("#sf-rank-clear");
 
     if (yearRail) {
       const yrOpts = ["All", ...availableYears];
@@ -252,6 +295,16 @@ export function createSchaffrillasController({
         (cat) =>
           `<button type="button" class="pill${sfState.category === cat ? " active" : ""}" data-sf-cat="${esc(cat)}">${esc(cat)}</button>`
       ).join("");
+    }
+
+    if (rankPills) {
+      rankPills.innerHTML = RANK_FILTERS.map(
+        (rf) =>
+          `<button type="button" class="sf-rank-filter-pill ${rf.cls}${sfState.rankFilter === rf.id ? " active" : ""}" data-sf-rank="${esc(rf.id)}" aria-pressed="${sfState.rankFilter === rf.id}">${esc(rf.label)}</button>`
+      ).join("");
+    }
+    if (rankClear) {
+      rankClear.hidden = !sfState.rankFilter;
     }
 
     if (videoRail) {
@@ -308,6 +361,39 @@ export function createSchaffrillasController({
     return hits.slice(0, 80);
   }
 
+  function matchesRankFilter(item) {
+    if (sfState.rankFilter === "1") return item.rank === 1;
+    if (sfState.rankFilter === "2") return item.rank === 2;
+    if (sfState.rankFilter === "3") return item.rank === 3;
+    if (sfState.rankFilter === "last") return Boolean(item.isLast);
+    return false;
+  }
+
+  function getRankFilterItems() {
+    if (!sfState.rankFilter) return [];
+    const q = sfState.search.trim().toLowerCase();
+    const hits = [];
+    for (const v of videos) {
+      if (sfState.year !== "All" && v.year !== sfState.year) continue;
+      if (sfState.category !== "All" && v.category !== sfState.category) continue;
+      const vidMatches = !q || v.title.toLowerCase().includes(q) || v.category.toLowerCase().includes(q);
+      for (let si = 0; si < (v.sections || []).length; si++) {
+        const sec = v.sections[si];
+        for (const it of sec.items || []) {
+          if (!matchesRankFilter(it)) continue;
+          if (!vidMatches && !it.title.toLowerCase().includes(q)) continue;
+          hits.push({
+            video: v,
+            sectionIdx: si,
+            sectionName: sec.name,
+            item: it,
+          });
+        }
+      }
+    }
+    return hits;
+  }
+
   function selectVideo(id, sectionIdx = 0) {
     if (!videoById.has(id)) return;
     if (sfState.selectedVideoId !== id || sfState.selectedSectionIdx !== sectionIdx) {
@@ -342,6 +428,20 @@ export function createSchaffrillasController({
       return;
     }
     const q = sfState.search.trim();
+    if (sfState.rankFilter) {
+      const rfMeta = RANK_FILTERS.find((r) => r.id === sfState.rankFilter);
+      const hits = getRankFilterItems();
+      const parts = [];
+      if (sfState.year !== "All") parts.push(sfState.year);
+      if (sfState.category !== "All") parts.push(sfState.category);
+      parts.push(rfMeta ? rfMeta.title : "Rankings");
+      summaryEl.textContent = q ? `${parts.join(" • ")} • “${q}”` : parts.join(" • ");
+      if (resultCountEl) {
+        const videoCount = new Set(hits.map((h) => h.video.id)).size;
+        resultCountEl.textContent = `${hits.length} items across ${videoCount} videos`;
+      }
+      return;
+    }
     const filtered = getFilteredVideos();
     const yrLabel = sfState.year === "All" ? "" : sfState.year;
     const catLabel = sfState.category === "All" ? "All Ranking Videos" : sfState.category;
@@ -430,6 +530,108 @@ export function createSchaffrillasController({
         <span class="section-count">${filteredVideos.length}</span>
       </div>
       <div class="sf-video-grid">${cardsHtml}</div>
+    `;
+  }
+
+  function renderRankFilterView() {
+    const rfMeta = RANK_FILTERS.find((r) => r.id === sfState.rankFilter);
+    const hits = getRankFilterItems();
+    const bannerTitle = rfMeta ? rfMeta.title : "Filtered Rankings";
+
+    const listHtml = hits.length
+      ? hits
+          .map(({ video, sectionIdx, sectionName, item }) => {
+            const nk = normKey(item.title);
+            const rCls = rankClass(item.rank, item.isLast);
+            const key = `rf:${video.id}:${sectionIdx}:${item.rank}`;
+            const isExpanded = expandedKey === key;
+
+            const others = (crossIndex.get(nk) || []).filter((ref) => ref.videoId !== video.id);
+            const crossHtml = others.length
+              ? `<div class="sf-detail-section">
+                  <div class="sf-detail-label">Also Ranked In</div>
+                  <div class="sf-cross-links">
+                    ${others
+                      .slice(0, 6)
+                      .map(
+                        (ref) =>
+                          `<button type="button" class="person-chip sf-cross-chip" data-sf-jump="${esc(ref.videoId)}" title="Ranked #${ref.rank} in ${esc(ref.videoTitle)}">#${ref.rank} in ${esc(ref.videoTitle.replace(/^Every\s+/i, "").replace(/\s+Ranked$/i, ""))}</button>`
+                      )
+                      .join("")}
+                    ${others.length > 6 ? `<span class="sf-cross-more">+${others.length - 6} more</span>` : ""}
+                  </div>
+                </div>`
+              : "";
+
+            const imgHtml = item.poster
+              ? `<img class="card-poster sf-thumb" src="${esc(posterUrl(item.poster))}" alt="${esc(item.title)}" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.remove();" data-action="poster" data-poster-path="${esc(item.poster)}" data-poster-title="${esc(item.title)}" />`
+              : "";
+
+            const rationaleText = item.summary
+              ? `“${item.summary}”`
+              : item.postVideo
+                ? "Added after the original video release (no script segment)."
+                : "No script excerpt available for this entry.";
+
+            const pointsHtml =
+              Array.isArray(item.points) && item.points.length
+                ? `<div class="sf-detail-section">
+                    <div class="sf-detail-label">Main Points</div>
+                    <ul class="sf-points-list">
+                      ${item.points.map((pt) => `<li>${esc(pt)}</li>`).join("")}
+                    </ul>
+                  </div>`
+                : "";
+
+            const secSuffix =
+              sectionName && sectionName !== "Ranking" && sectionName !== "Ranking (from script)"
+                ? ` › ${sectionName}`
+                : "";
+            const sourceMeta = [video.title + secSuffix, video.year].filter(Boolean).join(" • ");
+
+            return `<div role="button" tabindex="0" aria-expanded="${isExpanded}" class="nominee-card sf-card sf-item-card${item.rank === 1 ? " sf-top-pick" : ""}${item.isLast ? " sf-last-pick" : ""}${item.postVideo ? " sf-post-video" : ""}${isExpanded ? " expanded" : ""}" data-sf-expand="${esc(key)}">
+              <div class="sf-item-row">
+                <div class="sf-rank-col">
+                  <span class="sf-rank-badge ${rCls}">#${item.rank}</span>
+                  ${item.isLast ? `<span class="sf-last-tag">LAST</span>` : ""}
+                </div>
+                ${imgHtml}
+                <div class="sf-item-body">
+                  <div class="sf-item-title-row">
+                    <h3 class="card-title sf-item-title">${esc(item.title)}</h3>
+                    <div class="sf-item-pills">
+                      ${item.rating ? `<span class="sf-rating-pill">${esc(item.rating)}</span>` : ""}
+                      ${item.postVideo ? `<span class="sf-post-pill" title="Added after the original video release">Post-video</span>` : ""}
+                    </div>
+                  </div>
+                  <p class="card-sub sf-rf-source">${esc(sourceMeta)}</p>
+                </div>
+              </div>
+              <div class="card-details">
+                <div class="card-details-inner">
+                  <div class="card-details-content sf-details-content">
+                    <div class="sf-rationale">${esc(rationaleText)}</div>
+                    ${pointsHtml}
+                    ${item.note ? `<div class="sf-item-note-detail">${esc(item.note)}</div>` : ""}
+                    ${crossHtml}
+                    <div class="sf-detail-section">
+                      <button type="button" class="view-full-link sf-ext-link sf-jump-list-btn" data-sf-jump="${esc(video.id)}" data-sf-jump-sec="${sectionIdx}">View full ranking →</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+          })
+          .join("")
+      : `<div class="status-box">No ${esc(bannerTitle.toLowerCase())} match your current filter.</div>`;
+
+    stage.innerHTML = `
+      ${renderCategoryBar()}
+      <div class="section-banner sf-section-banner">
+        <span>${esc(bannerTitle)}</span>
+        <span class="section-count">${hits.length}</span>
+      </div>
+      <div class="sf-item-list">${listHtml}</div>
     `;
   }
 
@@ -570,6 +772,8 @@ export function createSchaffrillasController({
     updateBackBtn();
     if (sfState.selectedVideoId) {
       renderVideoDetail();
+    } else if (sfState.rankFilter) {
+      renderRankFilterView();
     } else {
       renderDirectory();
     }
@@ -661,6 +865,7 @@ export function createSchaffrillasController({
   function reset() {
     sfState.year = "All";
     sfState.category = "All";
+    sfState.rankFilter = "";
     sfState.search = "";
     sfState.selectedVideoId = "";
     sfState.selectedSectionIdx = 0;
@@ -674,6 +879,7 @@ export function createSchaffrillasController({
   function clearFilters() {
     sfState.year = "All";
     sfState.category = "All";
+    sfState.rankFilter = "";
     sfState.search = "";
     sfState.selectedVideoId = "";
     sfState.selectedSectionIdx = 0;
@@ -713,6 +919,7 @@ export function createSchaffrillasController({
     const p = new URLSearchParams();
     if (sfState.year !== "All") p.set("yr", sfState.year);
     if (sfState.category !== "All") p.set("cat", sfState.category);
+    if (sfState.rankFilter) p.set("rf", sfState.rankFilter);
     if (sfState.search) p.set("q", sfState.search);
     if (sfState.selectedVideoId) p.set("v", sfState.selectedVideoId);
     if (sfState.selectedSectionIdx > 0) p.set("s", String(sfState.selectedSectionIdx));
@@ -725,6 +932,8 @@ export function createSchaffrillasController({
     if (yr && availableYears.includes(yr)) sfState.year = yr;
     const cat = p.get("cat");
     if (cat && CATEGORIES.includes(cat)) sfState.category = cat;
+    const rf = p.get("rf");
+    if (rf && RANK_FILTERS.some((r) => r.id === rf)) sfState.rankFilter = rf;
     const q = p.get("q");
     if (q != null) sfState.search = q;
     const v = p.get("v");

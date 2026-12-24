@@ -3013,7 +3013,7 @@ let _sfPromise = null;
 async function ensureSchaffrillasController() {
   if (_sfInst) return _sfInst;
   if (!_sfPromise) {
-    _sfPromise = import("./schaffrillas.js?v=20261222k").then((mod) => {
+    _sfPromise = import("./schaffrillas.js?v=20261224a").then((mod) => {
       _sfInst = mod.createSchaffrillasController({
         stage: els.stage,
         controls: els.explorerControls,
