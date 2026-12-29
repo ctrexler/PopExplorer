@@ -4713,40 +4713,88 @@ body {
   flex-shrink: 0;
 }
 
-.tl-year-rail {
+.tl-filter-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tl-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tl-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tl-filter-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tl-filter-hint,
+.tl-count-note {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-chip-rail {
   display: flex;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  padding: 2px 2px 6px;
-  flex-shrink: 0;
+  padding: 1px 2px 4px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 
-.tl-year-pill {
+.tl-filter-chip {
   flex: 0 0 auto;
   border: 1px solid var(--border);
   background: var(--surface-elevated);
   color: var(--muted);
   border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12px;
+  padding: 4px 10px;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
 
-.tl-year-pill:hover {
+.tl-filter-chip:hover {
   color: var(--text);
   border-color: var(--gold);
 }
 
-.tl-year-pill.active {
+.tl-filter-chip.active {
   background: var(--gold-soft);
   border-color: var(--gold);
   color: var(--gold);
+}
+
+.tl-genre-chip.active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: #10b981;
+  color: #34d399;
+}
+
+:root[data-theme="light"] .tl-genre-chip.active {
+  color: #047857;
 }
 
 .tl-drawer-grid-wrap {
@@ -4849,9 +4897,11 @@ body {
 }
 
 /* Smooth Drag Overlay & Drawer Slide-Out While Dragging From Drawer */
-body.tl-is-dragging {
+body.tl-is-dragging,
+body.tl-is-dragging .tl-drawer-grid-wrap {
   cursor: grabbing !important;
   user-select: none !important;
+  touch-action: none !important;
 }
 
 body.tl-dragging-from-drawer .filters-drawer-right {

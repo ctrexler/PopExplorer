@@ -3072,7 +3072,7 @@ let _tlPromise = null;
 async function ensureTierListController() {
   if (_tlInst) return _tlInst;
   if (!_tlPromise) {
-    _tlPromise = import("./tierlist.js?v=20261229b").then((mod) => {
+    _tlPromise = import("./tierlist.js?v=20261229c").then((mod) => {
       _tlInst = mod.createTierListController({
         stage: els.stage,
         controls: els.explorerControls,
