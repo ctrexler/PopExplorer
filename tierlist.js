@@ -1,4 +1,5 @@
 const STORAGE_KEY = "popexplorer_movie_tierlist_v1";
+const TMDB_KEY_STORAGE = "awarddb_api_key";
 const TMDB_IMG_BASE = "https://image.tmdb.org/t/p/w185";
 const DRAWER_PAGE_SIZE = 150;
 const HOLD_MS = 450;
@@ -25,17 +26,53 @@ const COLOR_PALETTE = [
   "#94a3b8",
 ];
 
-// Order of dynamic genre/category tags derived from Oscar nominations
+// Standard TMDB movie genre taxonomy (works for ANY movie, not just awards)
+const TMDB_GENRE_MAP = {
+  28: "Action",
+  12: "Adventure",
+  16: "Animation",
+  35: "Comedy",
+  80: "Crime",
+  99: "Documentary",
+  18: "Drama",
+  10751: "Family",
+  14: "Fantasy",
+  36: "History",
+  27: "Horror",
+  10402: "Music",
+  9648: "Mystery",
+  10749: "Romance",
+  878: "Sci-Fi",
+  53: "Thriller",
+  10752: "War",
+  37: "Western",
+};
+
 const GENRE_ORDER = [
-  "Best Picture",
-  "Drama",
-  "Comedy",
+  "Action",
+  "Adventure",
   "Animation",
+  "Comedy",
+  "Crime",
   "Documentary",
-  "International",
-  "Short Film",
-  "Music & Musical",
-  "Sci-Fi & VFX",
+  "Drama",
+  "Family",
+  "Fantasy",
+  "History",
+  "Horror",
+  "Music",
+  "Mystery",
+  "Romance",
+  "Sci-Fi",
+  "Thriller",
+  "War",
+  "Western",
+];
+
+const SORT_MODES = [
+  { id: "release_desc", label: "Release ↓", title: "Release order: newest first" },
+  { id: "release_asc", label: "Release ↑", title: "Release order: oldest first" },
+  { id: "title_asc", label: "A–Z", title: "Alphabetical order" },
 ];
 
 const SVG_COG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path></svg>`;
@@ -99,19 +136,17 @@ function decadeOf(yr) {
   return `${Math.floor(n / 10) * 10}s`;
 }
 
-function deriveGenresFromCategory(categoryName) {
+// Fallback mapping when reading Oscar category names before a dedicated movies-data.json is generated
+function mapOscarCategoryToGenres(categoryName) {
   const cat = String(categoryName || "").toLowerCase();
   const out = [];
-  if (cat === "best picture" || cat === "best motion picture") out.push("Best Picture");
   if (cat.includes("animated")) out.push("Animation");
   if (cat.includes("documentary")) out.push("Documentary");
-  if (cat.includes("international") || cat.includes("foreign language")) out.push("International");
-  if (cat.includes("short")) out.push("Short Film");
   if (cat.includes("music") || cat.includes("song") || cat.includes("score") || cat.includes("dance")) {
-    out.push("Music & Musical");
+    out.push("Music");
   }
   if (cat.includes("visual effects") || cat.includes("engineering effects") || cat.includes("special effects")) {
-    out.push("Sci-Fi & VFX");
+    out.push("Sci-Fi");
   }
   if (cat.includes("comedy")) out.push("Comedy");
   if (cat.includes("dramatic") || cat.includes("actor") || cat.includes("actress") || cat.includes("directing") || cat.includes("writing")) {
@@ -148,7 +183,8 @@ export function createTierListController({
   let loaded = false;
   let loadPromise = null;
   let drawerMounted = false;
-  let catalog = []; // [{ id, title, year, ceremonyYear, decade, poster, genres, collections, searchText, source }]
+  let catalogSource = "archive"; // "movies-db" | "archive"
+  let catalog = []; // [{ id, title, year, ceremonyYear, releaseDate, decade, poster, genres, collections, searchText, source }]
   let availableDecades = [];
   let availableYears = [];
   let movieById = new Map();
@@ -167,24 +203,30 @@ export function createTierListController({
       : DEFAULT_TIERS.map((t) => ({ ...t, items: [] })),
   };
 
-  // Persistent drawer filter state (defaults to 2026!)
+  // Persistent drawer filter state (defaults to 2026 & Release ↓!)
   const hasSavedDecades = Array.isArray(saved?.drawer?.decades) && saved.drawer.decades.length > 0;
   const hasSavedYears = Array.isArray(saved?.drawer?.years) && saved.drawer.years.length > 0;
-  const initialDecades = hasSavedDecades ? saved.drawer.decades.map(String) : [];
-  const initialYears = hasSavedYears
-    ? saved.drawer.years.map(String)
-    : hasSavedDecades
-      ? []
-      : ["2026"]; // Default to 2026 movies on first load!
+  const validSortIds = new Set(SORT_MODES.map((s) => s.id));
 
   const drawerState = {
     query: saved?.drawer?.query || "",
-    selectedDecades: new Set(initialDecades),
-    selectedYears: new Set(initialYears),
-    selectedGenres: new Set(Array.isArray(saved?.drawer?.genres) ? saved.drawer.genres.map(String) : []),
+    selectedDecades: new Set(hasSavedDecades ? saved.drawer.decades.map(String) : []),
+    selectedYears: new Set(hasSavedYears ? saved.drawer.years.map(String) : hasSavedDecades ? [] : ["2026"]),
+    selectedGenres: new Set(
+      Array.isArray(saved?.drawer?.genres)
+        ? saved.drawer.genres.filter((g) => GENRE_ORDER.includes(g))
+        : []
+    ),
+    sort: validSortIds.has(saved?.drawer?.sort) ? saved.drawer.sort : "release_desc",
     limit: DRAWER_PAGE_SIZE,
     targetTierId: "",
     scrollTop: 0,
+    // Live TMDB state (used automatically when user connects a TMDB key)
+    tmdbResults: [],
+    tmdbPage: 1,
+    tmdbTotalPages: 1,
+    tmdbLoading: false,
+    tmdbError: "",
   };
 
   let editingTierId = null;
@@ -195,6 +237,9 @@ export function createTierListController({
   let suppressFilterClickUntil = 0;
   let toastEl = null;
   let toastTimer = null;
+  let tmdbAbort = null;
+  let tmdbDebounce = null;
+  let tmdbPopoverOpen = false;
 
   // Cached drawer DOM refs
   let dTargetBanner = null;
@@ -205,9 +250,29 @@ export function createTierListController({
   let dGenreRail = null;
   let dGenreWrap = null;
   let dCountNote = null;
+  let dSortBtn = null;
   let dGridWrap = null;
   let dGrid = null;
   let dLoadMoreBtn = null;
+  let dTmdbBtn = null;
+  let dTmdbPopover = null;
+  let dTmdbKeyInput = null;
+
+  function getTmdbKey() {
+    try {
+      return (localStorage.getItem(TMDB_KEY_STORAGE) || "").trim();
+    } catch {
+      return "";
+    }
+  }
+
+  function setTmdbKey(val) {
+    try {
+      const clean = String(val || "").trim();
+      if (clean) localStorage.setItem(TMDB_KEY_STORAGE, clean);
+      else localStorage.removeItem(TMDB_KEY_STORAGE);
+    } catch {}
+  }
 
   function showToast(msg) {
     if (!toastEl) {
@@ -237,12 +302,11 @@ export function createTierListController({
             decades: Array.from(drawerState.selectedDecades),
             years: Array.from(drawerState.selectedYears),
             genres: Array.from(drawerState.selectedGenres),
+            sort: drawerState.sort,
           },
         })
       );
-    } catch {
-      // Ignore quota errors
-    }
+    } catch {}
   }
 
   function getPlacedMap() {
@@ -259,14 +323,85 @@ export function createTierListController({
     return tlState.tiers.reduce((sum, t) => sum + t.items.length, 0);
   }
 
-  function buildCatalog(oscarsData, sfData) {
+  function normalizeReleaseSortValue(m) {
+    if (m.releaseDate) return m.releaseDate;
+    const yr = m.year || m.ceremonyYear || "";
+    return yr ? `${yr}-01-01` : "0000-01-01";
+  }
+
+  function buildCatalogFromMoviesDb(payload) {
+    const rawList = Array.isArray(payload?.movies) ? payload.movies : [];
+    const yrSet = new Set();
+    const decSet = new Set();
+    const list = [];
+
+    for (const m of rawList) {
+      const title = String(m.title || "").trim();
+      const poster = String(m.poster || m.poster_path || "").trim();
+      if (!title || !poster) continue;
+      const releaseDate = String(m.releaseDate || m.release_date || "").slice(0, 10);
+      const year = String(m.year || (releaseDate ? releaseDate.slice(0, 4) : "")).trim();
+      const dec = decadeOf(year);
+      const rawGenres = Array.isArray(m.genres)
+        ? m.genres
+        : Array.isArray(m.genre_ids)
+          ? m.genre_ids.map((id) => TMDB_GENRE_MAP[id]).filter(Boolean)
+          : [];
+      const genres = GENRE_ORDER.filter((g) => rawGenres.includes(g));
+      const collections = Array.isArray(m.collections)
+        ? m.collections
+        : m.collection
+          ? [String(m.collection)]
+          : [];
+      const cast = Array.isArray(m.cast) ? m.cast : [];
+      const directors = Array.isArray(m.directors) ? m.directors : m.director ? [m.director] : [];
+      const searchText = [
+        title,
+        year,
+        ...genres,
+        ...collections,
+        ...cast,
+        ...directors,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      if (year) yrSet.add(year);
+      if (dec) decSet.add(dec);
+
+      list.push({
+        id: m.id ? String(m.id) : `mv:${normKey(title)}:${year}`,
+        title,
+        year,
+        ceremonyYear: year,
+        releaseDate,
+        decade: dec,
+        poster,
+        genres,
+        collections,
+        searchText,
+        source: "movies-db",
+      });
+    }
+
+    catalog = list;
+    catalogSource = "movies-db";
+    availableYears = Array.from(yrSet)
+      .filter((y) => Number(y) >= 1900)
+      .sort((a, b) => Number(b) - Number(a));
+    availableDecades = Array.from(decSet)
+      .filter(Boolean)
+      .sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
+    movieById = new Map(catalog.map((m) => [m.id, m]));
+  }
+
+  function buildCatalogFromArchive(oscarsData, sfData) {
     const map = new Map();
     const fpRaw = oscarsData?.postersMap || oscarsData?.filmPosters || {};
     const fcRaw = oscarsData?.creditsMap || oscarsData?.filmCredits || {};
-    const getPoster = (title) =>
-      fpRaw instanceof Map ? fpRaw.get(title) : fpRaw[title];
-    const getCredits = (title) =>
-      fcRaw instanceof Map ? fcRaw.get(title) : fcRaw[title];
+    const getPoster = (title) => (fpRaw instanceof Map ? fpRaw.get(title) : fpRaw[title]);
+    const getCredits = (title) => (fcRaw instanceof Map ? fcRaw.get(title) : fcRaw[title]);
     const yrSet = new Set();
     const decSet = new Set();
 
@@ -275,7 +410,7 @@ export function createTierListController({
       const cyStr = cy ? String(cy) : "";
       const decStr = decadeOf(cy);
       for (const g of c.results || []) {
-        const catGenres = deriveGenresFromCategory(g.category);
+        const catGenres = mapOscarCategoryToGenres(g.category);
         for (const e of g.entries || []) {
           const title = (e.workTitle || "").trim();
           if (!title) continue;
@@ -285,7 +420,6 @@ export function createTierListController({
           const releaseYr = cy > 1929 ? cy - 1 : cy;
           const releaseStr = releaseYr ? String(releaseYr) : "";
 
-          // Extract franchise / collection name from searchText (e.g. "Harry Potter Collection")
           const st = String(e.searchText || "");
           let collectionName = "";
           const searchBefore = Math.max(0, st.length - title.length - 12);
@@ -314,6 +448,7 @@ export function createTierListController({
               title,
               year: releaseStr,
               ceremonyYear: cyStr,
+              releaseDate: releaseStr ? `${releaseStr}-01-01` : "",
               decade: decStr,
               poster,
               genres: new Set(),
@@ -336,7 +471,7 @@ export function createTierListController({
           }
           if (Array.isArray(e.relatedCategories)) {
             for (const rc of e.relatedCategories) {
-              for (const gn of deriveGenresFromCategory(rc.category)) entry.genres.add(gn);
+              for (const gn of mapOscarCategoryToGenres(rc.category)) entry.genres.add(gn);
               if (rc.people) entry.searchParts.add(rc.people);
             }
           }
@@ -360,6 +495,7 @@ export function createTierListController({
                 title,
                 year: "",
                 ceremonyYear: "",
+                releaseDate: "",
                 decade: "",
                 poster,
                 genres: new Set(),
@@ -374,40 +510,34 @@ export function createTierListController({
       }
     }
 
-    catalog = Array.from(map.values())
-      .map((m) => {
-        const genresArr = GENRE_ORDER.filter((g) => m.genres.has(g));
-        const collsArr = Array.from(m.collections);
-        const searchText = [
-          ...m.searchParts,
-          ...genresArr,
-          ...collsArr,
-          m.ceremonyYear,
-          m.year,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        return {
-          id: m.id,
-          title: m.title,
-          year: m.year,
-          ceremonyYear: m.ceremonyYear,
-          decade: m.decade,
-          poster: m.poster,
-          genres: genresArr,
-          collections: collsArr,
-          searchText,
-          source: m.source,
-        };
-      })
-      .sort((a, b) => {
-        const yb = Number(b.ceremonyYear || b.year || 0);
-        const ya = Number(a.ceremonyYear || a.year || 0);
-        if (yb !== ya) return yb - ya;
-        return a.title.localeCompare(b.title);
-      });
-
+    catalog = Array.from(map.values()).map((m) => {
+      const genresArr = GENRE_ORDER.filter((g) => m.genres.has(g));
+      const collsArr = Array.from(m.collections);
+      const searchText = [
+        ...m.searchParts,
+        ...genresArr,
+        ...collsArr,
+        m.ceremonyYear,
+        m.year,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return {
+        id: m.id,
+        title: m.title,
+        year: m.year,
+        ceremonyYear: m.ceremonyYear,
+        releaseDate: m.releaseDate,
+        decade: m.decade,
+        poster: m.poster,
+        genres: genresArr,
+        collections: collsArr,
+        searchText,
+        source: m.source,
+      };
+    });
+    catalogSource = "archive";
     availableYears = Array.from(yrSet)
       .filter((y) => Number(y) >= 1927)
       .sort((a, b) => Number(b) - Number(a));
@@ -422,6 +552,22 @@ export function createTierListController({
     if (loadPromise) return loadPromise;
     stage.innerHTML = `<div class="status-box">Loading movie poster library…</div>`;
     loadPromise = (async () => {
+      // 1. Prefer dedicated general movie database if present
+      try {
+        const mvRes = await fetch("./movies-data.json");
+        if (mvRes.ok) {
+          const mvData = await mvRes.json();
+          if (Array.isArray(mvData?.movies) && mvData.movies.length > 0) {
+            buildCatalogFromMoviesDb(mvData);
+            loaded = true;
+            return;
+          }
+        }
+      } catch {
+        // Fall through to bundled archive
+      }
+
+      // 2. Fallback to existing Oscar + Schaffrillas movie archive
       let oscData = typeof getOscarsData === "function" ? getOscarsData() : null;
       if (!oscData) {
         const res = await fetch("./oscars-data.json");
@@ -432,10 +578,8 @@ export function createTierListController({
       try {
         const sfRes = await fetch("./schaffrillas-data.json?v=20261222j");
         if (sfRes.ok) sfData = await sfRes.json();
-      } catch {
-        // Optional bonus movie posters
-      }
-      buildCatalog(oscData, sfData);
+      } catch {}
+      buildCatalogFromArchive(oscData, sfData);
       loaded = true;
     })().catch((err) => {
       loadPromise = null;
@@ -453,7 +597,7 @@ export function createTierListController({
     const clean = {
       id: movie.id || `m:${normKey(movie.title)}`,
       title: movie.title,
-      year: movie.ceremonyYear || movie.year || "",
+      year: movie.year || movie.ceremonyYear || "",
       poster: movie.poster || "",
       source: movie.source || "local",
     };
@@ -637,7 +781,7 @@ export function createTierListController({
       })
       .join("");
 
-    const yearMeta = movie.ceremonyYear || movie.year || "";
+    const yearMeta = movie.releaseDate ? movie.releaseDate.slice(0, 4) : movie.year || movie.ceremonyYear || "";
     const collMeta = movie.collections?.length ? ` • ${movie.collections[0]}` : "";
     body.innerHTML = `
       <div class="tl-picker-header">
@@ -764,7 +908,26 @@ export function createTierListController({
     });
   }
 
-  // ---- Filtering Logic (Decades, Years, Dynamic Genres, Smart Search) ----
+  // ---- Filtering & Sorting (Decades, Years, Real Film Genres, Release Order) ----
+  function isLiveTmdbActive() {
+    return Boolean(getTmdbKey());
+  }
+
+  function sortMovies(list) {
+    const mode = drawerState.sort;
+    return [...list].sort((a, b) => {
+      if (mode === "title_asc") {
+        return a.title.localeCompare(b.title);
+      }
+      const da = normalizeReleaseSortValue(a);
+      const db = normalizeReleaseSortValue(b);
+      if (da !== db) {
+        return mode === "release_asc" ? da.localeCompare(db) : db.localeCompare(da);
+      }
+      return a.title.localeCompare(b.title);
+    });
+  }
+
   function getTimeFilteredMovies() {
     const hasDec = drawerState.selectedDecades.size > 0;
     const hasYr = drawerState.selectedYears.size > 0;
@@ -781,6 +944,7 @@ export function createTierListController({
   }
 
   function getAvailableGenresForCurrentScope() {
+    if (isLiveTmdbActive()) return GENRE_ORDER;
     const q = drawerState.query.trim().toLowerCase();
     const pool = q ? catalog.filter((m) => m.searchText.includes(q)) : getTimeFilteredMovies();
     const present = new Set();
@@ -792,15 +956,111 @@ export function createTierListController({
 
   function getFilteredMovies() {
     const q = drawerState.query.trim().toLowerCase();
-    // When searching, search across ALL years so actors/franchises like "Harry Potter" always return every film!
     const base = q ? catalog.filter((m) => m.searchText.includes(q)) : getTimeFilteredMovies();
-    if (drawerState.selectedGenres.size === 0) return base;
-    return base.filter((m) => m.genres.some((g) => drawerState.selectedGenres.has(g)));
+    const withGenre =
+      drawerState.selectedGenres.size === 0
+        ? base
+        : base.filter((m) => m.genres.some((g) => drawerState.selectedGenres.has(g)));
+    return sortMovies(withGenre);
   }
 
   function getVisibleYearsForRail() {
     if (drawerState.selectedDecades.size === 0) return availableYears;
     return availableYears.filter((y) => drawerState.selectedDecades.has(decadeOf(y)));
+  }
+
+  // ---- Optional Live TMDB Discover / Search (unlocks ANY movie ever released) ----
+  async function fetchTmdbMovies({ append = false } = {}) {
+    const key = getTmdbKey();
+    if (!key) return;
+    if (tmdbAbort) tmdbAbort.abort();
+    tmdbAbort = new AbortController();
+
+    drawerState.tmdbLoading = true;
+    drawerState.tmdbError = "";
+    const page = append ? drawerState.tmdbPage + 1 : 1;
+    renderDrawerGrid(false);
+
+    const q = drawerState.query.trim();
+    const isBearer = key.startsWith("eyJ") || key.length > 40;
+    const headers = isBearer ? { Authorization: `Bearer ${key}` } : {};
+
+    let url = "";
+    if (q) {
+      const p = new URLSearchParams({ query: q, include_adult: "false", page: String(page) });
+      if (!isBearer) p.set("api_key", key);
+      url = `https://api.themoviedb.org/3/search/movie?${p.toString()}`;
+    } else {
+      const sortBy =
+        drawerState.sort === "release_asc"
+          ? "primary_release_date.asc"
+          : drawerState.sort === "title_asc"
+            ? "original_title.asc"
+            : "primary_release_date.desc";
+      const p = new URLSearchParams({
+        sort_by: sortBy,
+        include_adult: "false",
+        "vote_count.gte": "5",
+        page: String(page),
+      });
+      if (drawerState.selectedYears.size === 1) {
+        p.set("primary_release_year", Array.from(drawerState.selectedYears)[0]);
+      } else if (drawerState.selectedYears.size > 1) {
+        const yrs = Array.from(drawerState.selectedYears).map(Number).sort((a, b) => a - b);
+        p.set("primary_release_date.gte", `${yrs[0]}-01-01`);
+        p.set("primary_release_date.lte", `${yrs[yrs.length - 1]}-12-31`);
+      } else if (drawerState.selectedDecades.size > 0) {
+        const decs = Array.from(drawerState.selectedDecades).map((d) => parseInt(d, 10)).sort((a, b) => a - b);
+        p.set("primary_release_date.gte", `${decs[0]}-01-01`);
+        p.set("primary_release_date.lte", `${decs[decs.length - 1] + 9}-12-31`);
+      }
+      if (drawerState.selectedGenres.size > 0) {
+        const gIds = Object.entries(TMDB_GENRE_MAP)
+          .filter(([, name]) => drawerState.selectedGenres.has(name))
+          .map(([id]) => id);
+        if (gIds.length) p.set("with_genres", gIds.join("|"));
+      }
+      if (!isBearer) p.set("api_key", key);
+      url = `https://api.themoviedb.org/3/discover/movie?${p.toString()}`;
+    }
+
+    try {
+      const res = await fetch(url, { headers, signal: tmdbAbort.signal });
+      if (!res.ok) throw new Error(res.status === 401 ? "Invalid TMDB key" : `TMDB HTTP ${res.status}`);
+      const data = await res.json();
+      const mapped = (data.results || [])
+        .filter((r) => r.poster_path)
+        .map((r) => {
+          const releaseDate = r.release_date ? String(r.release_date).slice(0, 10) : "";
+          const yrStr = releaseDate ? releaseDate.slice(0, 4) : "";
+          const genres = (r.genre_ids || []).map((id) => TMDB_GENRE_MAP[id]).filter(Boolean);
+          const m = {
+            id: `tmdb:${r.id}`,
+            title: r.title || r.original_title || "Untitled",
+            year: yrStr,
+            ceremonyYear: yrStr,
+            releaseDate,
+            decade: decadeOf(yrStr),
+            poster: r.poster_path,
+            genres,
+            collections: [],
+            searchText: `${r.title || ""} ${genres.join(" ")}`.toLowerCase(),
+            source: "tmdb",
+          };
+          movieById.set(m.id, m);
+          return m;
+        });
+
+      drawerState.tmdbResults = append ? [...drawerState.tmdbResults, ...mapped] : mapped;
+      drawerState.tmdbPage = Number(data.page) || page;
+      drawerState.tmdbTotalPages = Number(data.total_pages) || 1;
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      drawerState.tmdbError = err.message || "Could not reach TMDB.";
+    } finally {
+      drawerState.tmdbLoading = false;
+      renderDrawerGrid(false);
+    }
   }
 
   // ---- Drawer Rendering ----
@@ -817,6 +1077,13 @@ export function createTierListController({
       <span>Adding to <strong class="tl-target-chip" style="background:${esc(tier.color)};color:${fg}">${esc(tier.label)}</strong></span>
       <button type="button" class="tl-target-clear" data-tl-clear-target aria-label="Clear selected tier">×</button>
     `;
+  }
+
+  function updateSortButton() {
+    if (!dSortBtn) return;
+    const meta = SORT_MODES.find((s) => s.id === drawerState.sort) || SORT_MODES[0];
+    dSortBtn.textContent = meta.label;
+    dSortBtn.title = meta.title;
   }
 
   function renderFilterRails() {
@@ -841,7 +1108,6 @@ export function createTierListController({
 
     if (dGenreRail && dGenreWrap) {
       const avail = getAvailableGenresForCurrentScope();
-      // Drop any selected genre no longer present in the current scope
       let pruned = false;
       for (const g of Array.from(drawerState.selectedGenres)) {
         if (!avail.includes(g)) {
@@ -858,6 +1124,14 @@ export function createTierListController({
         })
         .join("");
     }
+
+    if (dTmdbBtn) {
+      const connected = isLiveTmdbActive();
+      dTmdbBtn.classList.toggle("connected", connected);
+      dTmdbBtn.title = connected ? "TMDB live search connected" : "Connect optional TMDB key for ALL movies";
+    }
+
+    updateSortButton();
   }
 
   function drawerPosterHtml(m, placedMap) {
@@ -865,7 +1139,8 @@ export function createTierListController({
     const badgeHtml = placed
       ? `<span class="tl-drawer-badge" style="background:${esc(placed.tier.color)};color:${textColorForBg(placed.tier.color)}">${esc(placed.tier.label)}</span>`
       : "";
-    return `<div class="tl-drawer-poster${placed ? " is-placed" : ""}" data-tl-drawer-item="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.title)}${m.ceremonyYear ? ` (${esc(m.ceremonyYear)})` : ""}" title="${esc(m.title)}${m.ceremonyYear ? ` (${esc(m.ceremonyYear)})` : ""}">
+    const yr = m.releaseDate ? m.releaseDate.slice(0, 4) : m.year || m.ceremonyYear || "";
+    return `<div class="tl-drawer-poster${placed ? " is-placed" : ""}" data-tl-drawer-item="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}" title="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}">
       <img src="${esc(posterUrl(m.poster))}" alt="${esc(m.title)}" referrerpolicy="no-referrer" draggable="false" loading="lazy" decoding="async" />
       ${badgeHtml}
     </div>`;
@@ -874,6 +1149,25 @@ export function createTierListController({
   function renderDrawerGrid(resetScroll = false) {
     if (!dGrid || !dLoadMoreBtn) return;
     const placedMap = getPlacedMap();
+
+    if (isLiveTmdbActive()) {
+      const items = sortMovies(drawerState.tmdbResults);
+      if (dCountNote) {
+        if (drawerState.tmdbError) dCountNote.textContent = `TMDB: ${drawerState.tmdbError}`;
+        else if (drawerState.tmdbLoading && items.length === 0) dCountNote.textContent = "Loading TMDB…";
+        else dCountNote.textContent = `TMDB • ${items.length} movie${items.length === 1 ? "" : "s"}`;
+      }
+      dGrid.innerHTML = items.length
+        ? items.map((m) => drawerPosterHtml(m, placedMap)).join("")
+        : drawerState.tmdbLoading
+          ? `<div class="tl-drawer-empty">Loading movies…</div>`
+          : `<div class="tl-drawer-empty">${esc(drawerState.tmdbError || "No matching movies found.")}</div>`;
+      dLoadMoreBtn.hidden = drawerState.tmdbPage >= drawerState.tmdbTotalPages;
+      dLoadMoreBtn.textContent = drawerState.tmdbLoading ? "Loading…" : "Load more movies";
+      if (resetScroll && dGridWrap) dGridWrap.scrollTop = 0;
+      return;
+    }
+
     const filtered = getFilteredMovies();
     const q = drawerState.query.trim();
     const isNarrow = Boolean(q) || drawerState.selectedYears.size > 0 || drawerState.selectedDecades.size > 0;
@@ -881,13 +1175,10 @@ export function createTierListController({
 
     if (dCountNote) {
       if (q) {
-        dCountNote.textContent = `${filtered.length.toLocaleString()} result${filtered.length === 1 ? "" : "s"} across all years`;
+        dCountNote.textContent = `${filtered.length.toLocaleString()} result${filtered.length === 1 ? "" : "s"}`;
       } else {
-        const parts = [];
-        if (drawerState.selectedDecades.size) parts.push(Array.from(drawerState.selectedDecades).join(", "));
-        if (drawerState.selectedYears.size) parts.push(Array.from(drawerState.selectedYears).sort((a, b) => Number(b) - Number(a)).join(", "));
-        const scopeLabel = parts.length ? parts.join(" • ") : "All Years";
-        dCountNote.textContent = `${scopeLabel} — ${filtered.length.toLocaleString()} movie${filtered.length === 1 ? "" : "s"}`;
+        const srcTag = catalogSource === "movies-db" ? "" : " • Archive";
+        dCountNote.textContent = `${filtered.length.toLocaleString()} movie${filtered.length === 1 ? "" : "s"}${srcTag}`;
       }
     }
 
@@ -921,7 +1212,6 @@ export function createTierListController({
     });
   }
 
-  // Press-and-hold helper for multi-selecting Decades or Years
   function bindHoldMultiSelect(railEl, attrName, onToggle) {
     if (!railEl) return;
     let timer = null;
@@ -963,6 +1253,15 @@ export function createTierListController({
     });
   }
 
+  function triggerRefresh({ resetScroll = true } = {}) {
+    renderFilterRails();
+    if (isLiveTmdbActive()) {
+      fetchTmdbMovies({ append: false });
+    } else {
+      renderDrawerGrid(resetScroll);
+    }
+  }
+
   function mountDrawer() {
     if (!drawerBody) return;
     if (drawerMounted && drawerBody.querySelector("#tl-drawer-grid")) {
@@ -979,15 +1278,9 @@ export function createTierListController({
 
     drawerBody.innerHTML = `
       <div class="tl-drawer-shell">
-        <div id="tl-target-banner" class="tl-target-banner" hidden></div>
+        <div class="tl-drawer-top">
+          <div id="tl-target-banner" class="tl-target-banner" hidden></div>
 
-        <div class="search-box tl-search-box">
-          <span class="search-icon" aria-hidden="true">⌕</span>
-          <input id="tl-search-input" type="search" placeholder="Search movies, actors, genres, collections…" value="${esc(drawerState.query)}" autocomplete="off" />
-          <button id="tl-search-clear" class="search-clear-btn" type="button" ${drawerState.query ? "" : "hidden"}>Clear</button>
-        </div>
-
-        <div class="tl-filter-sections">
           <div class="tl-filter-group">
             <div class="tl-filter-head">
               <span class="tl-filter-label">Decades</span>
@@ -999,7 +1292,10 @@ export function createTierListController({
           <div class="tl-filter-group">
             <div class="tl-filter-head">
               <span class="tl-filter-label">Years</span>
-              <span id="tl-count-note" class="tl-count-note"></span>
+              <div class="tl-head-right">
+                <span id="tl-count-note" class="tl-count-note"></span>
+                <button type="button" id="tl-sort-btn" class="tl-sort-btn" aria-label="Toggle movie sort order"></button>
+              </div>
             </div>
             <div id="tl-year-rail" class="tl-chip-rail" role="group" aria-label="Filter movies by year"></div>
           </div>
@@ -1014,6 +1310,24 @@ export function createTierListController({
           <div id="tl-drawer-grid" class="tl-drawer-grid"></div>
           <button type="button" id="tl-load-more" class="tl-load-more-btn" hidden>Show more</button>
         </div>
+
+        <div class="tl-drawer-footer">
+          <div id="tl-tmdb-popover" class="tl-tmdb-popover" hidden>
+            <p class="tl-tmdb-help">Connect a free TMDB API key or Bearer token to browse <strong>all</strong> movies (not just Oscars):</p>
+            <div class="tl-tmdb-input-row">
+              <input id="tl-tmdb-key" type="password" value="${esc(getTmdbKey())}" placeholder="TMDB API key or Bearer token" autocomplete="off" />
+              <button type="button" class="tl-tmdb-save-btn" data-tl-save-tmdb>Save</button>
+            </div>
+          </div>
+          <div class="tl-bottom-search-row">
+            <div class="search-box tl-search-box">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input id="tl-search-input" type="search" placeholder="Search movies, actors, genres, collections…" value="${esc(drawerState.query)}" autocomplete="off" />
+              <button id="tl-search-clear" class="search-clear-btn" type="button" ${drawerState.query ? "" : "hidden"}>Clear</button>
+            </div>
+            <button type="button" id="tl-tmdb-btn" class="tl-tmdb-btn" title="Connect TMDB for all movies" aria-label="Connect TMDB API key">TMDB</button>
+          </div>
+        </div>
       </div>
     `;
 
@@ -1025,9 +1339,13 @@ export function createTierListController({
     dGenreWrap = drawerBody.querySelector("#tl-genre-wrap");
     dGenreRail = drawerBody.querySelector("#tl-genre-rail");
     dCountNote = drawerBody.querySelector("#tl-count-note");
+    dSortBtn = drawerBody.querySelector("#tl-sort-btn");
     dGridWrap = drawerBody.querySelector("#tl-drawer-grid-wrap");
     dGrid = drawerBody.querySelector("#tl-drawer-grid");
     dLoadMoreBtn = drawerBody.querySelector("#tl-load-more");
+    dTmdbBtn = drawerBody.querySelector("#tl-tmdb-btn");
+    dTmdbPopover = drawerBody.querySelector("#tl-tmdb-popover");
+    dTmdbKeyInput = drawerBody.querySelector("#tl-tmdb-key");
 
     dGridWrap?.addEventListener("scroll", () => {
       drawerState.scrollTop = dGridWrap.scrollTop;
@@ -1040,13 +1358,25 @@ export function createTierListController({
       }
     });
 
+    dSortBtn?.addEventListener("click", () => {
+      const idx = SORT_MODES.findIndex((s) => s.id === drawerState.sort);
+      drawerState.sort = SORT_MODES[(idx + 1) % SORT_MODES.length].id;
+      saveState();
+      triggerRefresh({ resetScroll: true });
+    });
+
     dSearchInput?.addEventListener("input", () => {
       drawerState.query = dSearchInput.value;
       drawerState.limit = DRAWER_PAGE_SIZE;
       if (dSearchClear) dSearchClear.hidden = !drawerState.query;
       saveState();
-      renderFilterRails();
-      renderDrawerGrid(true);
+      if (isLiveTmdbActive()) {
+        clearTimeout(tmdbDebounce);
+        tmdbDebounce = setTimeout(() => fetchTmdbMovies({ append: false }), 260);
+      } else {
+        renderFilterRails();
+        renderDrawerGrid(true);
+      }
     });
 
     dSearchClear?.addEventListener("click", () => {
@@ -1055,8 +1385,26 @@ export function createTierListController({
       if (dSearchInput) dSearchInput.value = "";
       dSearchClear.hidden = true;
       saveState();
-      renderFilterRails();
-      renderDrawerGrid(true);
+      triggerRefresh({ resetScroll: true });
+    });
+
+    dTmdbBtn?.addEventListener("click", () => {
+      tmdbPopoverOpen = !tmdbPopoverOpen;
+      if (dTmdbPopover) dTmdbPopover.hidden = !tmdbPopoverOpen;
+    });
+
+    drawerBody.querySelector("[data-tl-save-tmdb]")?.addEventListener("click", () => {
+      const key = (dTmdbKeyInput?.value || "").trim();
+      setTmdbKey(key);
+      tmdbPopoverOpen = false;
+      if (dTmdbPopover) dTmdbPopover.hidden = true;
+      if (key) {
+        showToast("TMDB live movie library connected!");
+      } else {
+        drawerState.tmdbResults = [];
+        showToast("Switched back to built-in movie archive");
+      }
+      triggerRefresh({ resetScroll: true });
     });
 
     // Decades: single tap = select decade, press-and-hold = multi-select!
@@ -1074,7 +1422,6 @@ export function createTierListController({
         );
       } else {
         if (drawerState.selectedDecades.size === 1 && drawerState.selectedDecades.has(dec) && drawerState.selectedYears.size === 0) {
-          // Tapping the sole active decade keeps it clean by falling back to 2026
           drawerState.selectedDecades.clear();
           drawerState.selectedYears.clear();
           drawerState.selectedYears.add("2026");
@@ -1086,8 +1433,7 @@ export function createTierListController({
       }
       drawerState.limit = DRAWER_PAGE_SIZE;
       saveState();
-      renderFilterRails();
-      renderDrawerGrid(true);
+      triggerRefresh({ resetScroll: true });
     });
 
     // Years: single tap = select year, press-and-hold = multi-select!
@@ -1109,11 +1455,10 @@ export function createTierListController({
       }
       drawerState.limit = DRAWER_PAGE_SIZE;
       saveState();
-      renderFilterRails();
-      renderDrawerGrid(true);
+      triggerRefresh({ resetScroll: true });
     });
 
-    // Dynamic Genre toggle chips (multi-select on tap, none selected by default)
+    // Dynamic Genre toggle chips
     dGenreRail?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-tl-genre]");
       if (!btn) return;
@@ -1125,13 +1470,16 @@ export function createTierListController({
       }
       drawerState.limit = DRAWER_PAGE_SIZE;
       saveState();
-      renderFilterRails();
-      renderDrawerGrid(true);
+      triggerRefresh({ resetScroll: true });
     });
 
     dLoadMoreBtn?.addEventListener("click", () => {
-      drawerState.limit += DRAWER_PAGE_SIZE;
-      renderDrawerGrid(false);
+      if (isLiveTmdbActive()) {
+        if (!drawerState.tmdbLoading) fetchTmdbMovies({ append: true });
+      } else {
+        drawerState.limit += DRAWER_PAGE_SIZE;
+        renderDrawerGrid(false);
+      }
     });
 
     // Click poster -> tier picker popup
@@ -1170,7 +1518,11 @@ export function createTierListController({
     drawerMounted = true;
     updateDrawerTargetBanner();
     renderFilterRails();
-    renderDrawerGrid(false);
+    if (isLiveTmdbActive()) {
+      fetchTmdbMovies({ append: false });
+    } else {
+      renderDrawerGrid(false);
+    }
   }
 
   // ---- Pointer-Events Drag & Drop with Live Translucent Snap Preview ----
@@ -1212,9 +1564,7 @@ export function createTierListController({
   }
 
   function onTouchMoveBlock(e) {
-    if (drag?.active) {
-      e.preventDefault();
-    }
+    if (drag?.active) e.preventDefault();
   }
 
   function activateDrag() {
@@ -1357,7 +1707,6 @@ export function createTierListController({
       const fromDrawer = finished.fromDrawer;
       const savedScrollTop = finished.savedScrollTop;
 
-      // Actually close the drawer BEFORE removing the temporary drag-hide class so it doesn't snap back open!
       if (fromDrawer && didDrop && onCloseDrawer) {
         onCloseDrawer();
       }
@@ -1389,7 +1738,6 @@ export function createTierListController({
 
   function onPointerCancel(e) {
     if (!drag || e.pointerId !== drag.pointerId) return;
-    // Ignore spurious pointercancel once drag is actively tracking — user finishes with pointerup
     if (drag.active) return;
     cancelDrag();
   }
@@ -1746,7 +2094,6 @@ export function createTierListController({
     }
   });
 
-  // Inline rename commit/cancel
   stage.addEventListener("focusout", (e) => {
     const inp = e.target.closest?.("[data-tl-rename-input]");
     if (!inp) return;
@@ -1777,7 +2124,6 @@ export function createTierListController({
     }
   });
 
-  // Live color picker inside expanded settings panel
   stage.addEventListener("input", (e) => {
     const picker = e.target.closest?.("[data-tl-color]");
     if (!picker) return;
@@ -1805,7 +2151,6 @@ export function createTierListController({
     }
   });
 
-  // Drag placed posters within & across tiers
   stage.addEventListener("pointerdown", (e) => {
     if (!stage.querySelector(".tl-workspace")) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -1848,8 +2193,7 @@ export function createTierListController({
     if (dSearchInput) dSearchInput.value = "";
     if (dSearchClear) dSearchClear.hidden = true;
     saveState();
-    renderFilterRails();
-    renderDrawerGrid(true);
+    triggerRefresh({ resetScroll: true });
   }
 
   return {
