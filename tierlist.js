@@ -100,10 +100,10 @@ function normKey(s) {
     .replace(/^the /, "");
 }
 
-function posterUrl(path) {
+function posterUrl(path, size = "w185") {
   if (!path) return "";
   if (path.startsWith("http://") || path.startsWith("https://")) return path;
-  return `${TMDB_IMG_BASE}${path}`;
+  return `https://image.tmdb.org/t/p/${size}${path}`;
 }
 
 function slugify(str) {
@@ -767,7 +767,7 @@ export function createTierListController({
     const placed = getPlacedMap().get(movie.id);
     const body = dlg.querySelector(".tl-picker-body");
     const imgHtml = movie.poster
-      ? `<img class="tl-picker-poster" src="${esc(posterUrl(movie.poster))}" alt="${esc(movie.title)}" referrerpolicy="no-referrer" />`
+      ? `<img class="tl-picker-poster" src="${esc(posterUrl(movie.poster, "w342"))}" alt="${esc(movie.title)}" referrerpolicy="no-referrer" crossorigin="anonymous" />`
       : `<div class="tl-picker-poster tl-poster-fallback">${esc(movie.title)}</div>`;
     const tierBtns = tlState.tiers
       .map((t) => {
@@ -784,14 +784,12 @@ export function createTierListController({
     const yearMeta = movie.releaseDate ? movie.releaseDate.slice(0, 4) : movie.year || movie.ceremonyYear || "";
     const collMeta = movie.collections?.length ? ` • ${movie.collections[0]}` : "";
     body.innerHTML = `
-      <div class="tl-picker-header">
+      <button type="button" class="tl-picker-close-x" data-tl-pick-close aria-label="Close">×</button>
+      <div class="tl-picker-hero">
         ${imgHtml}
-        <div class="tl-picker-meta">
-          <h3 class="tl-picker-title">${esc(movie.title)}</h3>
-          ${yearMeta || collMeta ? `<p class="tl-picker-year">${esc(yearMeta + collMeta)}</p>` : ""}
-          <p class="tl-picker-prompt">${placed ? `Currently in <strong>${esc(placed.tier.label)}</strong> — move to:` : "Choose a tier:"}</p>
-        </div>
-        <button type="button" class="drawer-close-btn" data-tl-pick-close>Close</button>
+        <h3 class="tl-picker-title">${esc(movie.title)}</h3>
+        ${yearMeta || collMeta ? `<p class="tl-picker-year">${esc(yearMeta + collMeta)}</p>` : ""}
+        <p class="tl-picker-prompt">${placed ? `Currently in <strong>${esc(placed.tier.label)}</strong> — move to:` : "Choose a tier:"}</p>
       </div>
       <div class="tl-pick-grid">${tierBtns}</div>
       ${
@@ -1139,9 +1137,10 @@ export function createTierListController({
     const badgeHtml = placed
       ? `<span class="tl-drawer-badge" style="background:${esc(placed.tier.color)};color:${textColorForBg(placed.tier.color)}">${esc(placed.tier.label)}</span>`
       : "";
+    const borderStyle = placed ? ` style="--tl-placed-color:${esc(placed.tier.color)}"` : "";
     const yr = m.releaseDate ? m.releaseDate.slice(0, 4) : m.year || m.ceremonyYear || "";
-    return `<div class="tl-drawer-poster${placed ? " is-placed" : ""}" data-tl-drawer-item="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}" title="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}">
-      <img src="${esc(posterUrl(m.poster))}" alt="${esc(m.title)}" referrerpolicy="no-referrer" draggable="false" loading="lazy" decoding="async" />
+    return `<div class="tl-drawer-poster${placed ? " is-placed" : ""}" data-tl-drawer-item="${esc(m.id)}"${borderStyle} role="button" tabindex="0" aria-label="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}" title="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}">
+      <img src="${esc(posterUrl(m.poster))}" alt="${esc(m.title)}" referrerpolicy="no-referrer" crossorigin="anonymous" draggable="false" loading="lazy" decoding="async" />
       ${badgeHtml}
     </div>`;
   }
@@ -1199,6 +1198,11 @@ export function createTierListController({
       const id = el.dataset.tlDrawerItem;
       const placed = placedMap.get(id);
       el.classList.toggle("is-placed", Boolean(placed));
+      if (placed) {
+        el.style.setProperty("--tl-placed-color", placed.tier.color);
+      } else {
+        el.style.removeProperty("--tl-placed-color");
+      }
       const oldBadge = el.querySelector(".tl-drawer-badge");
       if (oldBadge) oldBadge.remove();
       if (placed) {
@@ -1772,25 +1776,37 @@ export function createTierListController({
   }
 
   // ---- Canvas Export / Save / Share as PNG ----
-  function loadCorsImage(url, timeoutMs = 6000) {
-    return new Promise((resolve) => {
-      if (!url) {
-        resolve(null);
-        return;
-      }
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      const timer = setTimeout(() => resolve(null), timeoutMs);
-      img.onload = () => {
-        clearTimeout(timer);
-        resolve(img);
-      };
-      img.onerror = () => {
-        clearTimeout(timer);
-        resolve(null);
-      };
-      img.src = url;
-    });
+  async function loadCorsImage(url, timeoutMs = 8000) {
+    if (!url) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      // Cache-buster avoids reusing a non-CORS cached response from older <img> tags
+      const sep = url.includes("?") ? "&" : "?";
+      const res = await fetch(`${url}${sep}tlcors=1`, {
+        mode: "cors",
+        credentials: "omit",
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const img = await new Promise((resolve) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve(null);
+        };
+        el.src = objUrl;
+      });
+      if (img) img._blobUrl = objUrl;
+      return img;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -1873,7 +1889,7 @@ export function createTierListController({
 
     const allItems = tlState.tiers.flatMap((t) => t.items);
     const imgEntries = await Promise.all(
-      allItems.map(async (it) => [it.id, await loadCorsImage(posterUrl(it.poster))])
+      allItems.map(async (it) => [it.id, await loadCorsImage(posterUrl(it.poster, "w342"))])
     );
     const imgMap = new Map(imgEntries);
 
