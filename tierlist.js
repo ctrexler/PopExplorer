@@ -261,8 +261,12 @@ export function createTierListController({
 
   function buildCatalog(oscarsData, sfData) {
     const map = new Map();
-    const fp = oscarsData?.filmPosters || {};
-    const fc = oscarsData?.filmCredits || {};
+    const fpRaw = oscarsData?.postersMap || oscarsData?.filmPosters || {};
+    const fcRaw = oscarsData?.creditsMap || oscarsData?.filmCredits || {};
+    const getPoster = (title) =>
+      fpRaw instanceof Map ? fpRaw.get(title) : fpRaw[title];
+    const getCredits = (title) =>
+      fcRaw instanceof Map ? fcRaw.get(title) : fcRaw[title];
     const yrSet = new Set();
     const decSet = new Set();
 
@@ -275,7 +279,7 @@ export function createTierListController({
         for (const e of g.entries || []) {
           const title = (e.workTitle || "").trim();
           if (!title) continue;
-          const poster = fp[title];
+          const poster = getPoster(title);
           if (!poster) continue;
           const id = `osc:${normKey(title)}`;
           const releaseYr = cy > 1929 ? cy - 1 : cy;
@@ -293,8 +297,18 @@ export function createTierListController({
 
           let entry = map.get(id);
           if (!entry) {
-            const creditsArr = Array.isArray(fc[title]) ? fc[title] : [];
-            const creditNames = creditsArr.map((line) => String(line).split("\t")[0]).join(" ");
+            const rawCredits = getCredits(title);
+            const creditsArr = Array.isArray(rawCredits) ? rawCredits : [];
+            const creditNames = creditsArr
+              .map((item) =>
+                typeof item === "string"
+                  ? item.split("\t")[0]
+                  : item && typeof item === "object"
+                    ? item.name || ""
+                    : ""
+              )
+              .filter(Boolean)
+              .join(" ");
             entry = {
               id,
               title,
