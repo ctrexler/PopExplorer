@@ -227,6 +227,10 @@ function isSchaffrillasMode() {
   return state.show === "schaffrillas";
 }
 
+function isTierListMode() {
+  return state.show === "tierlist";
+}
+
 function getMediaUrl(pathOrId, size = "w92", isLogo = false) {
   if (!pathOrId) return "";
   const s = String(pathOrId);
@@ -1986,6 +1990,10 @@ function clearSelections() {
     schaffrillas.clearFilters();
     return;
   }
+  if (isTierListMode()) {
+    tierList.clearFilters();
+    return;
+  }
   state.sliderFiltering = false;
   state.yearMin = state.minBound;
   state.yearMax = state.maxBound;
@@ -2591,6 +2599,10 @@ els.backBtn.addEventListener("click", () => {
 if (els.shareBtn) {
   let shareTimer = null;
   els.shareBtn.addEventListener("click", async () => {
+    if (isTierListMode()) {
+      tierList.triggerShareImage();
+      return;
+    }
     syncUrlHash();
     const url = window.location.href;
     const title = els.brandTitle ? els.brandTitle.textContent : "PopExplorer";
@@ -3046,6 +3058,47 @@ const schaffrillas = {
   applyHashParams: (p) => _sfInst?.applyHashParams(p),
 };
 
+let _tlInst = null;
+let _tlPromise = null;
+async function ensureTierListController() {
+  if (_tlInst) return _tlInst;
+  if (!_tlPromise) {
+    _tlPromise = import("./tierlist.js?v=20261229a").then((mod) => {
+      _tlInst = mod.createTierListController({
+        stage: els.stage,
+        controls: els.explorerControls,
+        drawerBody: els.tlDrawerBody,
+        summaryEl: els.filtersSummary,
+        resultCountEl: els.resultCount,
+        backBtn: els.backBtn,
+        getOscarsData: () => oscarsDataset,
+        onOpenDrawer: () => setFiltersCollapsed(false),
+        onCloseDrawer: () => setFiltersCollapsed(true),
+        onSyncSticky: () => syncStickyOffsets(),
+        onHashChange: () => syncUrlHash(),
+      });
+      return _tlInst;
+    });
+  }
+  return _tlPromise;
+}
+
+const tierList = {
+  async ensureLoaded() {
+    const inst = await ensureTierListController();
+    return inst.ensureLoaded();
+  },
+  mountDrawer: () => _tlInst?.mountDrawer(),
+  renderAll: () => _tlInst?.renderAll(),
+  reset: () => _tlInst?.reset(),
+  clearFilters: () => _tlInst?.clearFilters(),
+  goBack: () => (_tlInst ? _tlInst.goBack() : false),
+  hasBackHistory: () => (_tlInst ? _tlInst.hasBackHistory() : false),
+  getHashParams: () => (_tlInst ? _tlInst.getHashParams() : new URLSearchParams()),
+  applyHashParams: (p) => _tlInst?.applyHashParams(p),
+  triggerShareImage: () => _tlInst?.triggerShareImage(),
+};
+
 async function switchShow(showName, { fromPopstate = false, keepHistory = false } = {}) {
   closeBrandSwitchMenu();
   if (inTriviaMode) setTriviaMode(false);
@@ -3055,6 +3108,33 @@ async function switchShow(showName, { fromPopstate = false, keepHistory = false 
     state.show = "home";
     setFiltersCollapsed(true);
     updateBrandSwitchUI();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+
+  if (showName === "tierlist") {
+    if (els.landingView) els.landingView.hidden = true;
+    if (els.stage) els.stage.hidden = false;
+    els.personBannerWrap.hidden = true;
+    els.personBanner.hidden = true;
+    els.searchSwitchBtn.hidden = true;
+    renderCrossExplorerPills("");
+    try {
+      await tierList.ensureLoaded();
+    } catch (err) {
+      els.stage.innerHTML = `<div class="status-box"><strong>Could not load Movie Tier List:</strong> ${escapeHtml(err.message)}</div>`;
+      return;
+    }
+    state.show = "tierlist";
+    updateBrandSwitchUI();
+    tierList.mountDrawer();
+    tierList.renderAll();
+    if (!fromPopstate && !keepHistory) {
+      try {
+        window.history.pushState({ popExplorer: true, kind: "show", show: "tierlist" }, "");
+      } catch {}
+      syncUrlHash();
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
@@ -3327,6 +3407,15 @@ function syncUrlHash() {
     }
     return;
   }
+  if (isTierListMode()) {
+    const nextHash = "#tierlist";
+    if (window.location.hash !== nextHash) {
+      try {
+        window.history.replaceState(window.history.state, "", nextHash);
+      } catch {}
+    }
+    return;
+  }
   const params = new URLSearchParams();
   if (state.searchQuery.trim()) {
     params.set("q", state.searchQuery.trim());
@@ -3358,7 +3447,7 @@ async function restoreFromUrlHash() {
   const raw = window.location.hash.replace(/^#/, "").trim();
   if (!raw) return;
   const [showPart, queryPart = ""] = raw.split("?");
-  if (!["oscars", "emmys", "gameawards", "tierzoo", "schaffrillas"].includes(showPart)) return;
+  if (!["oscars", "emmys", "gameawards", "tierzoo", "schaffrillas", "tierlist"].includes(showPart)) return;
 
   suppressHashSync = true;
   try {
@@ -3372,6 +3461,10 @@ async function restoreFromUrlHash() {
     if (showPart === "schaffrillas") {
       schaffrillas.applyHashParams(params);
       schaffrillas.renderAll();
+      return;
+    }
+    if (showPart === "tierlist") {
+      tierList.renderAll();
       return;
     }
     const q = params.get("q") || "";
