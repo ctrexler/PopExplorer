@@ -120,6 +120,7 @@ const els = {
   awardsDrawerBody: document.getElementById("awards-drawer-body"),
   tzDrawerBody: document.getElementById("tz-drawer-body"),
   sfDrawerBody: document.getElementById("sf-drawer-body"),
+  tlDrawerBody: document.getElementById("tl-drawer-body"),
   filtersPanel: document.getElementById("filters-panel"),
   dockBackdrop: document.getElementById("dock-backdrop"),
   filtersToggle: document.getElementById("filters-toggle"),
@@ -2743,6 +2744,7 @@ function updateBrandSwitchUI() {
   const emmy = isEmmyMode();
   const tz = isTierZooMode();
   const sf = isSchaffrillasMode();
+  const tl = isTierListMode();
   const home = isHomeMode();
   document.documentElement.setAttribute("data-show", state.show);
   if (els.brandIcon) {
@@ -2752,6 +2754,8 @@ function updateBrandSwitchUI() {
       els.brandIcon.innerHTML = `<img src="./tierzoo-logo.jpg" class="tz-logo-img" alt="TierZoo" />`;
     } else if (sf) {
       els.brandIcon.innerHTML = `<img src="./schaffrillas-logo.jpg" class="tz-logo-img sf-logo-img" alt="Schaffrillas" />`;
+    } else if (tl) {
+      els.brandIcon.textContent = "▦";
     } else {
       els.brandIcon.textContent = game ? "◆" : emmy ? "✦" : "★";
     }
@@ -2763,23 +2767,26 @@ function updateBrandSwitchUI() {
         ? "TierZoo Explorer"
         : sf
           ? "Schaffrillas Explorer"
-          : game
-            ? "Game Awards Explorer"
-            : emmy
-              ? "Emmy Explorer"
-              : "Oscar Explorer";
+          : tl
+            ? "Movie Tier List"
+            : game
+              ? "Game Awards Explorer"
+              : emmy
+                ? "Emmy Explorer"
+                : "Oscar Explorer";
   }
-  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy || tz || sf;
+  if (els.menuTriviaBtn) els.menuTriviaBtn.hidden = home || game || emmy || tz || sf || tl;
   if (els.explorerControls) els.explorerControls.hidden = home || inTriviaMode;
   if (els.stage) els.stage.hidden = home || inTriviaMode;
   if (els.filtersToggle) els.filtersToggle.hidden = home || inTriviaMode;
   if (els.landingView) els.landingView.hidden = !home;
-  if (els.awardsDrawerBody) els.awardsDrawerBody.hidden = tz || sf;
+  if (els.awardsDrawerBody) els.awardsDrawerBody.hidden = tz || sf || tl;
   if (els.tzDrawerBody) els.tzDrawerBody.hidden = !tz;
   if (els.sfDrawerBody) els.sfDrawerBody.hidden = !sf;
+  if (els.tlDrawerBody) els.tlDrawerBody.hidden = !tl;
   if (els.winnersToggle) {
     const winnersWrap = els.winnersToggle.closest("label");
-    if (winnersWrap) winnersWrap.hidden = sf;
+    if (winnersWrap) winnersWrap.hidden = sf || tl;
   }
   if (els.winnersToggleLabel) {
     els.winnersToggleLabel.textContent = tz ? "TierZoo Builds Only" : "Winners Only";
@@ -2789,7 +2796,9 @@ function updateBrandSwitchUI() {
       ? "Filter Tier or Server"
       : sf
         ? "Lists / Search"
-        : "Change Time or Category";
+        : tl
+          ? "Add / Search Movies"
+          : "Change Time or Category";
   }
   if (els.searchInput) {
     if (game) els.searchInput.placeholder = "Search game, studio, or person…";
@@ -3063,7 +3072,7 @@ let _tlPromise = null;
 async function ensureTierListController() {
   if (_tlInst) return _tlInst;
   if (!_tlPromise) {
-    _tlPromise = import("./tierlist.js?v=20261229a").then((mod) => {
+    _tlPromise = import("./tierlist.js?v=20261229b").then((mod) => {
       _tlInst = mod.createTierListController({
         stage: els.stage,
         controls: els.explorerControls,

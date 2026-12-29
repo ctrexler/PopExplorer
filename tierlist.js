@@ -1,7 +1,6 @@
 const STORAGE_KEY = "popexplorer_movie_tierlist_v1";
-const TMDB_KEY_STORAGE = "awarddb_api_key";
 const TMDB_IMG_BASE = "https://image.tmdb.org/t/p/w185";
-const DRAWER_PAGE_SIZE = 120;
+const DRAWER_PAGE_SIZE = 150;
 
 const DEFAULT_TIERS = [
   { id: "tier-s", label: "S", color: "#ff7f7f" },
@@ -24,6 +23,12 @@ const COLOR_PALETTE = [
   "#ff8ad8",
   "#94a3b8",
 ];
+
+const SVG_COG = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path></svg>`;
+
+const SVG_TRASH = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
+
+const SVG_PENCIL = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>`;
 
 function esc(str) {
   return String(str ?? "")
@@ -102,7 +107,7 @@ export function createTierListController({
   let loaded = false;
   let loadPromise = null;
   let drawerMounted = false;
-  let catalog = []; // [{ id, title, year, ceremonyYear, poster, isBestPicture, searchText, source }]
+  let catalog = []; // [{ id, title, year, ceremonyYear, poster, searchText, source }]
   let availableYears = [];
   let movieById = new Map();
 
@@ -121,62 +126,36 @@ export function createTierListController({
   };
 
   // Persistent drawer filter state (survives closing/reopening drawer)
+  const initialYears = Array.isArray(saved?.drawer?.years)
+    ? saved.drawer.years.map(String)
+    : saved?.drawer?.year && saved.drawer.year !== "All"
+      ? [String(saved.drawer.year)]
+      : [];
+
   const drawerState = {
     query: saved?.drawer?.query || "",
-    year: saved?.drawer?.year || "All",
-    filter: saved?.drawer?.filter || "all", // "all" | "bp" | "unplaced"
-    sourceMode: "local", // "local" | "tmdb"
+    selectedYears: new Set(initialYears), // empty = All Years
     limit: DRAWER_PAGE_SIZE,
     targetTierId: "",
     scrollTop: 0,
-    tmdbResults: [],
-    tmdbPage: 1,
-    tmdbTotalPages: 1,
-    tmdbLoading: false,
-    tmdbError: "",
   };
 
   let editingTierId = null;
+  let openSettingsTierId = null;
   let pickerDialog = null;
   let pickerMovie = null;
   let suppressClickUntil = 0;
   let toastEl = null;
   let toastTimer = null;
-  let tmdbAbort = null;
-  let tmdbDebounce = null;
 
   // Cached drawer DOM refs
   let dTargetBanner = null;
   let dSearchInput = null;
   let dSearchClear = null;
-  let dYearSelect = null;
-  let dFilterPills = null;
-  let dSourceNote = null;
+  let dYearRail = null;
   let dGridWrap = null;
   let dGrid = null;
   let dLoadMoreBtn = null;
-  let dTmdbKeyInput = null;
-  let dTmdbStatus = null;
-  let dTmdbDetails = null;
-  let dModeBar = null;
-
-  function getTmdbKey() {
-    try {
-      return (localStorage.getItem(TMDB_KEY_STORAGE) || "").trim();
-    } catch {
-      return "";
-    }
-  }
-
-  function setTmdbKey(val) {
-    try {
-      const clean = String(val || "").trim();
-      if (clean) localStorage.setItem(TMDB_KEY_STORAGE, clean);
-      else localStorage.removeItem(TMDB_KEY_STORAGE);
-    } catch {
-      // Ignore storage errors
-    }
-  }
 
   function showToast(msg) {
     if (!toastEl) {
@@ -203,8 +182,7 @@ export function createTierListController({
           tiers: tlState.tiers,
           drawer: {
             query: drawerState.query,
-            year: drawerState.year,
-            filter: drawerState.filter,
+            years: Array.from(drawerState.selectedYears),
           },
         })
       );
@@ -236,7 +214,6 @@ export function createTierListController({
     for (const c of oscarsData?.ceremonies || []) {
       const cy = Number(c.year) || 0;
       for (const g of c.results || []) {
-        const isBP = /^best picture$/i.test(g.category || "") || /outstanding picture/i.test(g.category || "");
         for (const e of g.entries || []) {
           const title = (e.workTitle || "").trim();
           if (!title) continue;
@@ -256,20 +233,17 @@ export function createTierListController({
               year: releaseYr ? String(releaseYr) : "",
               ceremonyYear: cy ? String(cy) : "",
               poster,
-              isBestPicture: isBP,
               searchText: `${title} ${creditNames}`.toLowerCase(),
               source: "oscars",
             });
             if (cy) yrSet.add(String(cy));
             if (releaseYr) yrSet.add(String(releaseYr));
-          } else if (isBP) {
-            map.get(id).isBestPicture = true;
           }
         }
       }
     }
 
-    // Merge any additional unique movies with TMDB poster paths from Schaffrillas data
+    // Merge extra unique movies with TMDB poster paths from Schaffrillas data
     if (sfData && Array.isArray(sfData.videos)) {
       for (const v of sfData.videos) {
         if (v.category !== "Movies" && v.category !== "Directors & Actors") continue;
@@ -286,7 +260,6 @@ export function createTierListController({
                 year: "",
                 ceremonyYear: "",
                 poster,
-                isBestPicture: false,
                 searchText: title.toLowerCase(),
                 source: "schaffrillas",
               });
@@ -327,9 +300,6 @@ export function createTierListController({
         // Optional bonus movie posters
       }
       buildCatalog(oscData, sfData);
-      if (getTmdbKey()) {
-        drawerState.sourceMode = "tmdb";
-      }
       loaded = true;
     })().catch((err) => {
       loadPromise = null;
@@ -344,7 +314,6 @@ export function createTierListController({
     const tier = tlState.tiers.find((t) => t.id === tierId);
     if (!tier) return;
 
-    // Normalize record
     const clean = {
       id: movie.id || `m:${normKey(movie.title)}`,
       title: movie.title,
@@ -353,7 +322,6 @@ export function createTierListController({
       source: movie.source || "local",
     };
 
-    // Remember if moving within same tier so index stays exact
     let adjustedIdx = insertIndex;
     for (const t of tlState.tiers) {
       const existingIdx = t.items.findIndex((it) => it.id === clean.id);
@@ -375,7 +343,6 @@ export function createTierListController({
     renderBoard();
     renderSummary();
     if (drawerMounted) refreshDrawerBadges();
-    if (drawerState.filter === "unplaced" && drawerMounted) renderDrawerGrid(false);
     if (onHashChange) onHashChange();
   }
 
@@ -393,12 +360,13 @@ export function createTierListController({
     renderBoard();
     renderSummary();
     if (drawerMounted) refreshDrawerBadges();
-    if (drawerState.filter === "unplaced" && drawerMounted) renderDrawerGrid(false);
   }
 
   function addTier() {
     const usedColors = new Set(tlState.tiers.map((t) => t.color));
-    const nextColor = COLOR_PALETTE.find((c) => !usedColors.has(c)) || COLOR_PALETTE[tlState.tiers.length % COLOR_PALETTE.length];
+    const nextColor =
+      COLOR_PALETTE.find((c) => !usedColors.has(c)) ||
+      COLOR_PALETTE[tlState.tiers.length % COLOR_PALETTE.length];
     const newTier = {
       id: genId("tier"),
       label: "New",
@@ -410,7 +378,6 @@ export function createTierListController({
     saveState();
     renderBoard();
     renderSummary();
-    // Focus inline input for immediate renaming
     requestAnimationFrame(() => {
       const inp = stage.querySelector(`[data-tl-rename-input="${newTier.id}"]`);
       if (inp) {
@@ -434,6 +401,7 @@ export function createTierListController({
       if (!ok) return;
     }
     tlState.tiers = tlState.tiers.filter((t) => t.id !== tierId);
+    if (openSettingsTierId === tierId) openSettingsTierId = null;
     if (drawerState.targetTierId === tierId) {
       drawerState.targetTierId = "";
       updateDrawerTargetBanner();
@@ -463,6 +431,7 @@ export function createTierListController({
     );
     if (!ok) return;
     tlState.tiers = DEFAULT_TIERS.map((t) => ({ ...t, items: [] }));
+    openSettingsTierId = null;
     drawerState.targetTierId = "";
     saveState();
     renderBoard();
@@ -569,6 +538,8 @@ export function createTierListController({
       .map((tier, idx) => {
         const fg = textColorForBg(tier.color);
         const isRenaming = editingTierId === tier.id;
+        const isSettingsOpen = openSettingsTierId === tier.id;
+
         const labelInner = isRenaming
           ? `<input type="text" class="tl-rename-input" data-tl-rename-input="${esc(tier.id)}" value="${esc(tier.label)}" maxlength="24" style="color:${fg}" aria-label="Rename tier" />`
           : `<button type="button" class="tl-tier-label-btn" data-tl-start-rename="${esc(tier.id)}" style="color:${fg}" title="Tap to rename tier">${esc(tier.label)}</button>`;
@@ -585,24 +556,36 @@ export function createTierListController({
           )
           .join("");
 
-        return `<div class="tl-tier-row" data-tl-row-id="${esc(tier.id)}">
-          <div class="tl-tier-label" style="background:${esc(tier.color)};color:${fg}">
-            ${labelInner}
+        const settingsPanelHtml = isSettingsOpen
+          ? `<div class="tl-tier-settings-panel" role="region" aria-label="Settings for ${esc(tier.label)} tier">
+              <div class="tl-settings-left">
+                <button type="button" class="tl-setting-btn" data-tl-move-up="${esc(tier.id)}" ${idx === 0 ? "disabled" : ""} title="Move tier up">↑ Up</button>
+                <button type="button" class="tl-setting-btn" data-tl-move-down="${esc(tier.id)}" ${idx === tlState.tiers.length - 1 ? "disabled" : ""} title="Move tier down">↓ Down</button>
+                <button type="button" class="tl-setting-btn" data-tl-start-rename="${esc(tier.id)}" title="Rename tier">${SVG_PENCIL} Rename</button>
+                <label class="tl-setting-btn tl-setting-color" title="Change tier color">
+                  <span class="tl-color-dot" style="background:${esc(tier.color)}"></span>
+                  <span>Color</span>
+                  <input type="color" data-tl-color="${esc(tier.id)}" value="${esc(tier.color)}" aria-label="Tier color for ${esc(tier.label)}" />
+                </label>
+              </div>
+              <button type="button" class="tl-setting-trash" data-tl-del-tier="${esc(tier.id)}" aria-label="Delete ${esc(tier.label)} tier" title="Delete tier">${SVG_TRASH}</button>
+            </div>`
+          : "";
+
+        return `<div class="tl-tier-block" data-tl-row-id="${esc(tier.id)}">
+          <div class="tl-tier-row">
+            <div class="tl-tier-label" style="background:${esc(tier.color)};color:${fg}">
+              ${labelInner}
+              <button type="button" class="tl-tier-cog-btn${isSettingsOpen ? " is-open" : ""}" data-tl-toggle-settings="${esc(tier.id)}" style="color:${fg}" aria-expanded="${isSettingsOpen}" aria-label="Settings for ${esc(tier.label)} tier" title="Tier settings">${SVG_COG}</button>
+            </div>
+            <div class="tl-tier-items" data-tl-tier-id="${esc(tier.id)}">
+              ${itemsHtml}
+              <button type="button" class="tl-add-slot" data-tl-add-to="${esc(tier.id)}" aria-label="Add movie to ${esc(tier.label)} tier" title="Add movie to ${esc(tier.label)}">
+                <span aria-hidden="true">+</span>
+              </button>
+            </div>
           </div>
-          <div class="tl-tier-items" data-tl-tier-id="${esc(tier.id)}">
-            ${itemsHtml}
-            <button type="button" class="tl-add-slot" data-tl-add-to="${esc(tier.id)}" aria-label="Add movie to ${esc(tier.label)} tier" title="Add movie to ${esc(tier.label)}">
-              <span aria-hidden="true">+</span>
-            </button>
-          </div>
-          <div class="tl-tier-actions">
-            <button type="button" class="tl-row-btn" data-tl-move-up="${esc(tier.id)}" ${idx === 0 ? "disabled" : ""} aria-label="Move tier up" title="Move up">↑</button>
-            <button type="button" class="tl-row-btn" data-tl-move-down="${esc(tier.id)}" ${idx === tlState.tiers.length - 1 ? "disabled" : ""} aria-label="Move tier down" title="Move down">↓</button>
-            <label class="tl-color-btn" title="Change tier color" style="background:${esc(tier.color)}">
-              <input type="color" data-tl-color="${esc(tier.id)}" value="${esc(tier.color)}" aria-label="Tier color for ${esc(tier.label)}" />
-            </label>
-            <button type="button" class="tl-row-btn tl-row-del" data-tl-del-tier="${esc(tier.id)}" aria-label="Remove ${esc(tier.label)} tier" title="Remove tier">×</button>
-          </div>
+          ${settingsPanelHtml}
         </div>`;
       })
       .join("");
@@ -611,8 +594,11 @@ export function createTierListController({
       <div class="tl-workspace">
         <div class="tl-topbar">
           <div class="tl-title-wrap">
-            <input id="tl-title-input" class="tl-title-input" type="text" value="${esc(tlState.title)}" placeholder="Title your tier list…" maxlength="80" aria-label="Tier list title" />
-            <span class="tl-title-hint">Tap any tier label to rename • Drag posters to reorder</span>
+            <div class="tl-title-row">
+              <input id="tl-title-input" class="tl-title-input" type="text" value="${esc(tlState.title)}" placeholder="Title your tier list…" maxlength="80" aria-label="Tier list title" />
+              <button type="button" class="tl-title-edit-btn" data-tl-edit-title aria-label="Rename tier list" title="Rename tier list">${SVG_PENCIL}</button>
+            </div>
+            <span class="tl-title-hint">Drag posters to reorder • Tap a tier's cog for options</span>
           </div>
           <div class="tl-top-actions">
             <button type="button" class="trivia-nav-btn tl-action-btn" data-tl-open-browse>＋ Add Movies</button>
@@ -640,7 +626,7 @@ export function createTierListController({
     });
   }
 
-  // ---- Drawer (Movie Browser — Persistent DOM & Scroll) ----
+  // ---- Drawer (Search + Year Filter Buttons + 5-per-row Scrollable Poster Grid) ----
   function updateDrawerTargetBanner() {
     if (!dTargetBanner) return;
     const tier = tlState.tiers.find((t) => t.id === drawerState.targetTierId);
@@ -656,159 +642,36 @@ export function createTierListController({
     `;
   }
 
-  function updateDrawerSourceModeUI() {
-    if (!dModeBar) return;
-    const hasKey = Boolean(getTmdbKey());
-    dModeBar.hidden = !hasKey;
-    dModeBar.querySelectorAll("[data-tl-source]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tlSource === drawerState.sourceMode);
-    });
-    if (dTmdbStatus) {
-      dTmdbStatus.textContent = hasKey ? "Connected" : "Optional";
-      dTmdbStatus.classList.toggle("connected", hasKey);
-    }
+  function renderYearButtons() {
+    if (!dYearRail) return;
+    const isAll = drawerState.selectedYears.size === 0;
+    const yrs = ["2026", ...availableYears.filter((y) => y !== "2026")];
+    dYearRail.innerHTML =
+      `<button type="button" class="tl-year-pill${isAll ? " active" : ""}" data-tl-year="All" aria-pressed="${isAll}">All</button>` +
+      yrs
+        .map((y) => {
+          const active = drawerState.selectedYears.has(y);
+          return `<button type="button" class="tl-year-pill${active ? " active" : ""}" data-tl-year="${esc(y)}" aria-pressed="${active}">${esc(y)}</button>`;
+        })
+        .join("");
   }
 
   function getFilteredLocalMovies() {
     const q = drawerState.query.trim().toLowerCase();
-    const yr = drawerState.year;
-    const placedMap = drawerState.filter === "unplaced" ? getPlacedMap() : null;
+    const hasYears = drawerState.selectedYears.size > 0;
 
     return catalog.filter((m) => {
-      if (yr !== "All") {
-        // Match either release year or Oscar ceremony year so "2026" returns the latest 2026 Oscar films too
-        if (m.year !== yr && m.ceremonyYear !== yr) return false;
+      if (hasYears) {
+        if (
+          !drawerState.selectedYears.has(m.year) &&
+          !drawerState.selectedYears.has(m.ceremonyYear)
+        ) {
+          return false;
+        }
       }
-      if (drawerState.filter === "bp" && !m.isBestPicture) return false;
-      if (placedMap && placedMap.has(m.id)) return false;
       if (q && !m.searchText.includes(q)) return false;
       return true;
     });
-  }
-
-  async function fetchTmdbMovies({ append = false } = {}) {
-    const key = getTmdbKey();
-    if (!key) return;
-    if (tmdbAbort) tmdbAbort.abort();
-    tmdbAbort = new AbortController();
-
-    drawerState.tmdbLoading = true;
-    drawerState.tmdbError = "";
-    const page = append ? drawerState.tmdbPage + 1 : 1;
-    renderDrawerGrid(false);
-
-    const q = drawerState.query.trim();
-    const yr = drawerState.year !== "All" ? drawerState.year : "";
-    const isBearer = key.startsWith("eyJ") || key.length > 40;
-    const headers = isBearer ? { Authorization: `Bearer ${key}` } : {};
-
-    let url = "";
-    if (q) {
-      const p = new URLSearchParams({ query: q, include_adult: "false", page: String(page) });
-      if (yr) p.set("primary_release_year", yr);
-      if (!isBearer) p.set("api_key", key);
-      url = `https://api.themoviedb.org/3/search/movie?${p.toString()}`;
-    } else {
-      const p = new URLSearchParams({
-        sort_by: "popularity.desc",
-        include_adult: "false",
-        page: String(page),
-      });
-      if (yr) p.set("primary_release_year", yr);
-      if (!isBearer) p.set("api_key", key);
-      url = `https://api.themoviedb.org/3/discover/movie?${p.toString()}`;
-    }
-
-    try {
-      const res = await fetch(url, { headers, signal: tmdbAbort.signal });
-      if (!res.ok) throw new Error(res.status === 401 ? "Invalid TMDB key" : `TMDB HTTP ${res.status}`);
-      const data = await res.json();
-      const mapped = (data.results || [])
-        .filter((r) => r.poster_path)
-        .map((r) => {
-          const yrStr = r.release_date ? String(r.release_date).slice(0, 4) : "";
-          const m = {
-            id: `tmdb:${r.id}`,
-            title: r.title || r.original_title || "Untitled",
-            year: yrStr,
-            ceremonyYear: "",
-            poster: r.poster_path,
-            isBestPicture: false,
-            searchText: (r.title || "").toLowerCase(),
-            source: "tmdb",
-          };
-          movieById.set(m.id, m);
-          return m;
-        });
-
-      drawerState.tmdbResults = append ? [...drawerState.tmdbResults, ...mapped] : mapped;
-      drawerState.tmdbPage = Number(data.page) || page;
-      drawerState.tmdbTotalPages = Number(data.total_pages) || 1;
-    } catch (err) {
-      if (err.name === "AbortError") return;
-      drawerState.tmdbError = err.message || "Could not reach TMDB.";
-    } finally {
-      drawerState.tmdbLoading = false;
-      renderDrawerGrid(false);
-    }
-  }
-
-  function renderDrawerGrid(resetScroll = false) {
-    if (!dGrid || !dSourceNote || !dLoadMoreBtn) return;
-    const placedMap = getPlacedMap();
-
-    if (drawerState.sourceMode === "tmdb" && getTmdbKey()) {
-      const items = drawerState.filter === "unplaced"
-        ? drawerState.tmdbResults.filter((m) => !placedMap.has(m.id))
-        : drawerState.tmdbResults;
-
-      if (drawerState.tmdbError) {
-        dSourceNote.textContent = `TMDB error: ${drawerState.tmdbError}`;
-        dGrid.innerHTML = `<div class="tl-drawer-empty">Check your TMDB key or switch back to PopExplorer Archive.</div>`;
-        dLoadMoreBtn.hidden = true;
-        return;
-      }
-
-      const label = drawerState.query.trim()
-        ? `TMDB results for “${drawerState.query.trim()}”${drawerState.year !== "All" ? ` (${drawerState.year})` : ""}`
-        : drawerState.year !== "All"
-          ? `All ${drawerState.year} movies from TMDB`
-          : "Popular movies from TMDB";
-      dSourceNote.textContent = `${label} • ${items.length} shown`;
-
-      if (drawerState.tmdbLoading && items.length === 0) {
-        dGrid.innerHTML = `<div class="tl-drawer-empty">Loading movies from TMDB…</div>`;
-        dLoadMoreBtn.hidden = true;
-        return;
-      }
-
-      dGrid.innerHTML = items.length ? items.map((m) => drawerPosterHtml(m, placedMap)).join("") : `<div class="tl-drawer-empty">No matching movies found.</div>`;
-      dLoadMoreBtn.hidden = drawerState.tmdbPage >= drawerState.tmdbTotalPages;
-      dLoadMoreBtn.textContent = drawerState.tmdbLoading ? "Loading…" : "Load more movies";
-      if (resetScroll && dGridWrap) dGridWrap.scrollTop = 0;
-      return;
-    }
-
-    // Local archive (Oscars + Schaffrillas movie posters)
-    const filtered = getFilteredLocalMovies();
-    const showing = drawerState.year === "All" ? filtered.slice(0, drawerState.limit) : filtered;
-    const hasKey = Boolean(getTmdbKey());
-    if (drawerState.year === "2026" && !hasKey) {
-      dSourceNote.textContent = `${filtered.length} films from the 2026 Oscars archive. Add a free TMDB key above to load all 2026 releases.`;
-    } else if (drawerState.year !== "All") {
-      dSourceNote.textContent = `${filtered.length} films for ${drawerState.year} (PopExplorer Archive)`;
-    } else {
-      dSourceNote.textContent = `Showing ${showing.length.toLocaleString()} of ${filtered.length.toLocaleString()} films`;
-    }
-
-    dGrid.innerHTML = showing.length
-      ? showing.map((m) => drawerPosterHtml(m, placedMap)).join("")
-      : `<div class="tl-drawer-empty">No movies match your search.</div>`;
-
-    const hasMore = drawerState.year === "All" && filtered.length > showing.length;
-    dLoadMoreBtn.hidden = !hasMore;
-    dLoadMoreBtn.textContent = `Show more (${(filtered.length - showing.length).toLocaleString()} remaining)`;
-    if (resetScroll && dGridWrap) dGridWrap.scrollTop = 0;
   }
 
   function drawerPosterHtml(m, placedMap) {
@@ -819,8 +682,24 @@ export function createTierListController({
     return `<div class="tl-drawer-poster${placed ? " is-placed" : ""}" data-tl-drawer-item="${esc(m.id)}" role="button" tabindex="0" aria-label="${esc(m.title)}${m.year ? ` (${esc(m.year)})` : ""}" title="${esc(m.title)}${m.year ? ` (${esc(m.year)})` : ""}">
       <img src="${esc(posterUrl(m.poster))}" alt="${esc(m.title)}" referrerpolicy="no-referrer" draggable="false" loading="lazy" decoding="async" />
       ${badgeHtml}
-      <div class="tl-drawer-poster-cap">${esc(m.title)}</div>
     </div>`;
+  }
+
+  function renderDrawerGrid(resetScroll = false) {
+    if (!dGrid || !dLoadMoreBtn) return;
+    const placedMap = getPlacedMap();
+    const filtered = getFilteredLocalMovies();
+    const hasYears = drawerState.selectedYears.size > 0;
+    const showing = hasYears ? filtered : filtered.slice(0, drawerState.limit);
+
+    dGrid.innerHTML = showing.length
+      ? showing.map((m) => drawerPosterHtml(m, placedMap)).join("")
+      : `<div class="tl-drawer-empty">No matching movies found.</div>`;
+
+    const hasMore = !hasYears && filtered.length > showing.length;
+    dLoadMoreBtn.hidden = !hasMore;
+    dLoadMoreBtn.textContent = `Show more (${(filtered.length - showing.length).toLocaleString()} left)`;
+    if (resetScroll && dGridWrap) dGridWrap.scrollTop = 0;
   }
 
   function refreshDrawerBadges() {
@@ -845,10 +724,10 @@ export function createTierListController({
 
   function mountDrawer() {
     if (!drawerBody) return;
-    // Keep the drawer DOM & scroll position intact once mounted!
+    // Preserve exact drawer DOM, year selections, search query, and scroll position!
     if (drawerMounted && drawerBody.querySelector("#tl-drawer-grid")) {
       updateDrawerTargetBanner();
-      updateDrawerSourceModeUI();
+      renderYearButtons();
       refreshDrawerBadges();
       if (dGridWrap && drawerState.scrollTop > 0) {
         requestAnimationFrame(() => {
@@ -858,54 +737,17 @@ export function createTierListController({
       return;
     }
 
-    const currentYearOpts = ["2026", ...availableYears.filter((y) => y !== "2026")];
-    const yearOptionsHtml = [
-      `<option value="All"${drawerState.year === "All" ? " selected" : ""}>All Years</option>`,
-      ...currentYearOpts.map(
-        (y) => `<option value="${esc(y)}"${drawerState.year === y ? " selected" : ""}>${esc(y)}</option>`
-      ),
-    ].join("");
-
     drawerBody.innerHTML = `
       <div class="tl-drawer-shell">
         <div id="tl-target-banner" class="tl-target-banner" hidden></div>
 
-        <div class="tl-drawer-controls">
-          <div class="search-box tl-search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
-            <input id="tl-search-input" type="search" placeholder="Search movies or directors…" value="${esc(drawerState.query)}" autocomplete="off" />
-            <button id="tl-search-clear" class="search-clear-btn" type="button" ${drawerState.query ? "" : "hidden"}>Clear</button>
-          </div>
-
-          <div class="tl-filter-row">
-            <select id="tl-year-select" class="tl-year-select" aria-label="Filter by year">
-              ${yearOptionsHtml}
-            </select>
-            <div id="tl-filter-pills" class="tl-filter-pills" role="group" aria-label="Movie filters">
-              <button type="button" class="tl-filter-pill${drawerState.filter === "all" ? " active" : ""}" data-tl-filter="all">All</button>
-              <button type="button" class="tl-filter-pill${drawerState.filter === "bp" ? " active" : ""}" data-tl-filter="bp">Best Picture</button>
-              <button type="button" class="tl-filter-pill${drawerState.filter === "unplaced" ? " active" : ""}" data-tl-filter="unplaced">Unplaced</button>
-            </div>
-          </div>
-
-          <div id="tl-mode-bar" class="tl-mode-bar" hidden>
-            <button type="button" class="tl-mode-btn${drawerState.sourceMode === "local" ? " active" : ""}" data-tl-source="local">Archive (${catalog.length.toLocaleString()})</button>
-            <button type="button" class="tl-mode-btn${drawerState.sourceMode === "tmdb" ? " active" : ""}" data-tl-source="tmdb">Live TMDB</button>
-          </div>
-
-          <details id="tl-tmdb-details" class="tl-tmdb-details">
-            <summary>Live TMDB Browse (all releases, e.g. 2026) <span id="tl-tmdb-status" class="tl-tmdb-status">Optional</span></summary>
-            <div class="tl-tmdb-body">
-              <p class="tl-tmdb-help">Paste a free TMDB API key or Read Access Token to browse every movie released in any year. Saved only in your browser.</p>
-              <div class="tl-tmdb-input-row">
-                <input id="tl-tmdb-key" type="password" value="${esc(getTmdbKey())}" placeholder="TMDB API key or Bearer token" autocomplete="off" />
-                <button type="button" class="tl-tmdb-save-btn" data-tl-save-tmdb>Connect</button>
-              </div>
-            </div>
-          </details>
-
-          <p id="tl-source-note" class="tl-source-note"></p>
+        <div class="search-box tl-search-box">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="tl-search-input" type="search" placeholder="Search movies…" value="${esc(drawerState.query)}" autocomplete="off" />
+          <button id="tl-search-clear" class="search-clear-btn" type="button" ${drawerState.query ? "" : "hidden"}>Clear</button>
         </div>
+
+        <div id="tl-year-rail" class="tl-year-rail" role="group" aria-label="Filter movies by year"></div>
 
         <div id="tl-drawer-grid-wrap" class="tl-drawer-grid-wrap">
           <div id="tl-drawer-grid" class="tl-drawer-grid"></div>
@@ -917,16 +759,10 @@ export function createTierListController({
     dTargetBanner = drawerBody.querySelector("#tl-target-banner");
     dSearchInput = drawerBody.querySelector("#tl-search-input");
     dSearchClear = drawerBody.querySelector("#tl-search-clear");
-    dYearSelect = drawerBody.querySelector("#tl-year-select");
-    dFilterPills = drawerBody.querySelector("#tl-filter-pills");
-    dSourceNote = drawerBody.querySelector("#tl-source-note");
+    dYearRail = drawerBody.querySelector("#tl-year-rail");
     dGridWrap = drawerBody.querySelector("#tl-drawer-grid-wrap");
     dGrid = drawerBody.querySelector("#tl-drawer-grid");
     dLoadMoreBtn = drawerBody.querySelector("#tl-load-more");
-    dTmdbKeyInput = drawerBody.querySelector("#tl-tmdb-key");
-    dTmdbStatus = drawerBody.querySelector("#tl-tmdb-status");
-    dTmdbDetails = drawerBody.querySelector("#tl-tmdb-details");
-    dModeBar = drawerBody.querySelector("#tl-mode-bar");
 
     dGridWrap?.addEventListener("scroll", () => {
       drawerState.scrollTop = dGridWrap.scrollTop;
@@ -944,12 +780,7 @@ export function createTierListController({
       drawerState.limit = DRAWER_PAGE_SIZE;
       if (dSearchClear) dSearchClear.hidden = !drawerState.query;
       saveState();
-      if (drawerState.sourceMode === "tmdb" && getTmdbKey()) {
-        clearTimeout(tmdbDebounce);
-        tmdbDebounce = setTimeout(() => fetchTmdbMovies({ append: false }), 280);
-      } else {
-        renderDrawerGrid(true);
-      }
+      renderDrawerGrid(true);
     });
 
     dSearchClear?.addEventListener("click", () => {
@@ -958,76 +789,32 @@ export function createTierListController({
       if (dSearchInput) dSearchInput.value = "";
       dSearchClear.hidden = true;
       saveState();
-      if (drawerState.sourceMode === "tmdb" && getTmdbKey()) {
-        fetchTmdbMovies({ append: false });
-      } else {
-        renderDrawerGrid(true);
-      }
-    });
-
-    dYearSelect?.addEventListener("change", () => {
-      drawerState.year = dYearSelect.value;
-      drawerState.limit = DRAWER_PAGE_SIZE;
-      saveState();
-      if (drawerState.sourceMode === "tmdb" && getTmdbKey()) {
-        fetchTmdbMovies({ append: false });
-      } else {
-        renderDrawerGrid(true);
-      }
-    });
-
-    dFilterPills?.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-tl-filter]");
-      if (!btn) return;
-      drawerState.filter = btn.dataset.tlFilter;
-      drawerState.limit = DRAWER_PAGE_SIZE;
-      dFilterPills.querySelectorAll("[data-tl-filter]").forEach((el) => {
-        el.classList.toggle("active", el.dataset.tlFilter === drawerState.filter);
-      });
-      saveState();
       renderDrawerGrid(true);
     });
 
-    dModeBar?.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-tl-source]");
+    dYearRail?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-tl-year]");
       if (!btn) return;
-      drawerState.sourceMode = btn.dataset.tlSource;
-      updateDrawerSourceModeUI();
-      if (drawerState.sourceMode === "tmdb" && getTmdbKey() && drawerState.tmdbResults.length === 0) {
-        fetchTmdbMovies({ append: false });
+      const yr = btn.dataset.tlYear;
+      if (yr === "All") {
+        drawerState.selectedYears.clear();
+      } else if (drawerState.selectedYears.has(yr)) {
+        drawerState.selectedYears.delete(yr);
       } else {
-        renderDrawerGrid(true);
+        drawerState.selectedYears.add(yr);
       }
-    });
-
-    drawerBody.querySelector("[data-tl-save-tmdb]")?.addEventListener("click", () => {
-      const key = (dTmdbKeyInput?.value || "").trim();
-      setTmdbKey(key);
-      if (key) {
-        drawerState.sourceMode = "tmdb";
-        updateDrawerSourceModeUI();
-        if (dTmdbDetails) dTmdbDetails.open = false;
-        fetchTmdbMovies({ append: false });
-        showToast("Connected to TMDB live movie search");
-      } else {
-        drawerState.sourceMode = "local";
-        drawerState.tmdbResults = [];
-        updateDrawerSourceModeUI();
-        renderDrawerGrid(true);
-        showToast("Cleared TMDB key");
-      }
+      drawerState.limit = DRAWER_PAGE_SIZE;
+      saveState();
+      renderYearButtons();
+      renderDrawerGrid(true);
     });
 
     dLoadMoreBtn?.addEventListener("click", () => {
-      if (drawerState.sourceMode === "tmdb" && getTmdbKey()) {
-        if (!drawerState.tmdbLoading) fetchTmdbMovies({ append: true });
-      } else {
-        drawerState.limit += DRAWER_PAGE_SIZE;
-        renderDrawerGrid(false);
-      }
+      drawerState.limit += DRAWER_PAGE_SIZE;
+      renderDrawerGrid(false);
     });
 
-    // Click poster in drawer -> tier picker popup
+    // Click poster -> tier picker popup
     dGrid?.addEventListener("click", (e) => {
       if (Date.now() < suppressClickUntil) return;
       const card = e.target.closest("[data-tl-drawer-item]");
@@ -1045,7 +832,7 @@ export function createTierListController({
       if (movie) openTierPicker(movie);
     });
 
-    // Start drag from drawer poster
+    // Drag poster out of drawer
     dGrid?.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       const card = e.target.closest("[data-tl-drawer-item]");
@@ -1062,12 +849,8 @@ export function createTierListController({
 
     drawerMounted = true;
     updateDrawerTargetBanner();
-    updateDrawerSourceModeUI();
-    if (drawerState.sourceMode === "tmdb" && getTmdbKey()) {
-      fetchTmdbMovies({ append: false });
-    } else {
-      renderDrawerGrid(false);
-    }
+    renderYearButtons();
+    renderDrawerGrid(false);
   }
 
   // ---- Pointer-Events Drag & Drop with Live Translucent Snap Preview ----
@@ -1096,7 +879,6 @@ export function createTierListController({
     };
 
     if (e.pointerType === "touch" && fromDrawer) {
-      // Short press-and-hold on touch inside the drawer lets vertical scrolling stay silky-smooth
       holdTimer = setTimeout(() => {
         if (drag && !drag.active) activateDrag();
       }, 220);
@@ -1113,7 +895,6 @@ export function createTierListController({
     clearTimeout(holdTimer);
     drag.active = true;
 
-    // Create floating ghost following pointer
     const ghost = document.createElement("div");
     ghost.className = "tl-drag-ghost";
     ghost.innerHTML = drag.movie.poster
@@ -1124,7 +905,6 @@ export function createTierListController({
     document.body.appendChild(ghost);
     drag.ghostEl = ghost;
 
-    // Create live translucent snap preview card that sits in the hovered tier row
     const preview = document.createElement("div");
     preview.className = "tl-poster-card tl-drop-preview";
     preview.innerHTML = drag.movie.poster
@@ -1133,7 +913,6 @@ export function createTierListController({
     drag.previewEl = preview;
 
     if (drag.fromDrawer) {
-      // Temporarily slide drawer out of the way so user sees full board while dragging
       document.body.classList.add("tl-dragging-from-drawer");
     } else if (drag.sourceEl) {
       drag.sourceEl.classList.add("tl-dragging-origin");
@@ -1158,7 +937,6 @@ export function createTierListController({
       }
     }
 
-    // Clear previous hover highlight
     stage.querySelectorAll(".tl-tier-items.is-drag-over").forEach((el) => {
       if (el !== targetRow) el.classList.remove("is-drag-over");
     });
@@ -1173,8 +951,6 @@ export function createTierListController({
     targetRow.classList.add("is-drag-over");
     const tierId = targetRow.dataset.tlTierId;
     const addSlot = targetRow.querySelector(".tl-add-slot");
-
-    // Gather existing real poster cards in this row (excluding preview & source origin)
     const cards = Array.from(targetRow.querySelectorAll(".tl-poster-card")).filter(
       (c) => c !== drag.previewEl && c !== drag.sourceEl
     );
@@ -1192,7 +968,6 @@ export function createTierListController({
       }
     }
 
-    // Only move DOM node if position actually changed
     if (drag.previewEl.parentElement !== targetRow || drag.previewEl.nextSibling !== insertBeforeEl) {
       targetRow.insertBefore(drag.previewEl, insertBeforeEl);
     }
@@ -1212,12 +987,10 @@ export function createTierListController({
       const dist = Math.hypot(dx, dy);
 
       if (drag.pointerType === "touch" && drag.fromDrawer) {
-        // Vertical scroll gesture -> cancel drag so drawer scrolls naturally
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.15) {
           cancelDrag();
           return;
         }
-        // Horizontal drag left out of drawer -> start drag immediately
         if (dx < -12) {
           activateDrag();
         }
@@ -1256,7 +1029,6 @@ export function createTierListController({
       drag = null;
 
       if (didDrop && targetTierId) {
-        // Compute exact index taking into account whether it was in the same tier
         let finalIdx = targetIdx;
         if (finished.fromTierId === targetTierId) {
           const srcTier = tlState.tiers.find((t) => t.id === targetTierId);
@@ -1389,14 +1161,12 @@ export function createTierListController({
     canvas.height = height;
     const ctx = canvas.getContext("2d");
 
-    // Background gradient
     const bgGrad = ctx.createLinearGradient(0, 0, width, height);
     bgGrad.addColorStop(0, "#0c0d14");
     bgGrad.addColorStop(1, "#141624");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Header title
     ctx.fillStyle = "#f8fafc";
     ctx.font = "800 40px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.textBaseline = "middle";
@@ -1413,17 +1183,14 @@ export function createTierListController({
     ctx.fillText("PopExplorer", width - padX, 50);
     ctx.textAlign = "left";
 
-    // Preload all placed posters in parallel
     const allItems = tlState.tiers.flatMap((t) => t.items);
     const imgEntries = await Promise.all(
       allItems.map(async (it) => [it.id, await loadCorsImage(posterUrl(it.poster))])
     );
     const imgMap = new Map(imgEntries);
 
-    // Draw rows
     let curY = headerH;
     for (const { tier, height: rowH } of rowMetrics) {
-      // Tier label box
       roundRect(ctx, padX, curY, labelW, rowH, 12);
       ctx.fillStyle = tier.color || "#94a3b8";
       ctx.fill();
@@ -1439,7 +1206,6 @@ export function createTierListController({
       lines.forEach((ln, li) => ctx.fillText(ln, padX + labelW / 2, startTextY + li * lineStep));
       ctx.textAlign = "left";
 
-      // Tier items lane
       const laneX = padX + labelW + itemGap;
       roundRect(ctx, laneX, curY, laneW, rowH, 12);
       ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
@@ -1448,7 +1214,6 @@ export function createTierListController({
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Posters
       for (let i = 0; i < tier.items.length; i++) {
         const it = tier.items[i];
         const col = i % perRow;
@@ -1462,7 +1227,6 @@ export function createTierListController({
 
         const img = imgMap.get(it.id);
         if (img && img.naturalWidth > 0) {
-          // Cover-crop to 2:3 ratio
           const targetRatio = posterW / posterH;
           const imgRatio = img.naturalWidth / img.naturalHeight;
           let sx = 0,
@@ -1498,7 +1262,6 @@ export function createTierListController({
       curY += rowH + rowGap;
     }
 
-    // Footer
     ctx.fillStyle = "#64748b";
     ctx.font = "500 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.textAlign = "center";
@@ -1552,6 +1315,23 @@ export function createTierListController({
   stage.addEventListener("click", (e) => {
     if (!stage.querySelector(".tl-workspace")) return;
     if (Date.now() < suppressClickUntil) return;
+
+    if (e.target.closest("[data-tl-edit-title]")) {
+      const inp = stage.querySelector("#tl-title-input");
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+      return;
+    }
+
+    const cogBtn = e.target.closest("[data-tl-toggle-settings]");
+    if (cogBtn) {
+      const tid = cogBtn.dataset.tlToggleSettings;
+      openSettingsTierId = openSettingsTierId === tid ? null : tid;
+      renderBoard();
+      return;
+    }
 
     const addSlot = e.target.closest("[data-tl-add-to]");
     if (addSlot) {
@@ -1657,7 +1437,7 @@ export function createTierListController({
     }
   });
 
-  // Live color picker
+  // Live color picker inside expanded settings panel
   stage.addEventListener("input", (e) => {
     const picker = e.target.closest?.("[data-tl-color]");
     if (!picker) return;
@@ -1665,17 +1445,19 @@ export function createTierListController({
     const tier = tlState.tiers.find((t) => t.id === tierId);
     if (!tier) return;
     tier.color = picker.value;
-    const row = picker.closest(".tl-tier-row");
-    const labelBox = row?.querySelector(".tl-tier-label");
-    const labelBtn = row?.querySelector(".tl-tier-label-btn, .tl-rename-input");
-    const swatch = picker.closest(".tl-color-btn");
+    const block = picker.closest(".tl-tier-block");
+    const labelBox = block?.querySelector(".tl-tier-label");
+    const labelBtn = block?.querySelector(".tl-tier-label-btn, .tl-rename-input");
+    const cogBtn = block?.querySelector(".tl-tier-cog-btn");
+    const dot = block?.querySelector(".tl-color-dot");
     const fg = textColorForBg(tier.color);
     if (labelBox) {
       labelBox.style.background = tier.color;
       labelBox.style.color = fg;
     }
     if (labelBtn) labelBtn.style.color = fg;
-    if (swatch) swatch.style.background = tier.color;
+    if (cogBtn) cogBtn.style.color = fg;
+    if (dot) dot.style.background = tier.color;
     saveState();
     if (drawerMounted) {
       updateDrawerTargetBanner();
@@ -1717,16 +1499,12 @@ export function createTierListController({
 
   function clearFilters() {
     drawerState.query = "";
-    drawerState.year = "All";
-    drawerState.filter = "all";
+    drawerState.selectedYears.clear();
     drawerState.limit = DRAWER_PAGE_SIZE;
     if (dSearchInput) dSearchInput.value = "";
     if (dSearchClear) dSearchClear.hidden = true;
-    if (dYearSelect) dYearSelect.value = "All";
-    dFilterPills?.querySelectorAll("[data-tl-filter]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.tlFilter === "all");
-    });
     saveState();
+    renderYearButtons();
     renderDrawerGrid(true);
   }
 
