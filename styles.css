@@ -4845,6 +4845,15 @@ body {
   padding: 0 10px;
 }
 
+.tl-search-submit-btn {
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 .tl-tmdb-btn {
   flex: 0 0 auto;
   height: 40px;

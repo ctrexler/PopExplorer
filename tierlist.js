@@ -767,7 +767,7 @@ export function createTierListController({
     const placed = getPlacedMap().get(movie.id);
     const body = dlg.querySelector(".tl-picker-body");
     const imgHtml = movie.poster
-      ? `<img class="tl-picker-poster" src="${esc(posterUrl(movie.poster, "w342"))}" alt="${esc(movie.title)}" referrerpolicy="no-referrer" crossorigin="anonymous" />`
+      ? `<img class="tl-picker-poster" src="${esc(posterUrl(movie.poster, "w342"))}" alt="${esc(movie.title)}" referrerpolicy="no-referrer" />`
       : `<div class="tl-picker-poster tl-poster-fallback">${esc(movie.title)}</div>`;
     const tierBtns = tlState.tiers
       .map((t) => {
@@ -1140,7 +1140,7 @@ export function createTierListController({
     const borderStyle = placed ? ` style="--tl-placed-color:${esc(placed.tier.color)}"` : "";
     const yr = m.releaseDate ? m.releaseDate.slice(0, 4) : m.year || m.ceremonyYear || "";
     return `<div class="tl-drawer-poster${placed ? " is-placed" : ""}" data-tl-drawer-item="${esc(m.id)}"${borderStyle} role="button" tabindex="0" aria-label="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}" title="${esc(m.title)}${yr ? ` (${esc(yr)})` : ""}">
-      <img src="${esc(posterUrl(m.poster))}" alt="${esc(m.title)}" referrerpolicy="no-referrer" crossorigin="anonymous" draggable="false" loading="lazy" decoding="async" />
+      <img src="${esc(posterUrl(m.poster))}" alt="${esc(m.title)}" referrerpolicy="no-referrer" draggable="false" loading="lazy" decoding="async" />
       ${badgeHtml}
     </div>`;
   }
@@ -1316,21 +1316,14 @@ export function createTierListController({
         </div>
 
         <div class="tl-drawer-footer">
-          <div id="tl-tmdb-popover" class="tl-tmdb-popover" hidden>
-            <p class="tl-tmdb-help">Connect a free TMDB API key or Bearer token to browse <strong>all</strong> movies (not just Oscars):</p>
-            <div class="tl-tmdb-input-row">
-              <input id="tl-tmdb-key" type="password" value="${esc(getTmdbKey())}" placeholder="TMDB API key or Bearer token" autocomplete="off" />
-              <button type="button" class="tl-tmdb-save-btn" data-tl-save-tmdb>Save</button>
-            </div>
-          </div>
-          <div class="tl-bottom-search-row">
+          <form id="tl-search-form" class="tl-bottom-search-row">
             <div class="search-box tl-search-box">
               <span class="search-icon" aria-hidden="true">⌕</span>
               <input id="tl-search-input" type="search" placeholder="Search movies, actors, genres, collections…" value="${esc(drawerState.query)}" autocomplete="off" />
               <button id="tl-search-clear" class="search-clear-btn" type="button" ${drawerState.query ? "" : "hidden"}>Clear</button>
             </div>
-            <button type="button" id="tl-tmdb-btn" class="tl-tmdb-btn" title="Connect TMDB for all movies" aria-label="Connect TMDB API key">TMDB</button>
-          </div>
+            <button type="submit" class="search-submit-btn tl-search-submit-btn">Search</button>
+          </form>
         </div>
       </div>
     `;
@@ -1347,9 +1340,20 @@ export function createTierListController({
     dGridWrap = drawerBody.querySelector("#tl-drawer-grid-wrap");
     dGrid = drawerBody.querySelector("#tl-drawer-grid");
     dLoadMoreBtn = drawerBody.querySelector("#tl-load-more");
-    dTmdbBtn = drawerBody.querySelector("#tl-tmdb-btn");
-    dTmdbPopover = drawerBody.querySelector("#tl-tmdb-popover");
-    dTmdbKeyInput = drawerBody.querySelector("#tl-tmdb-key");
+    dTmdbBtn = null;
+    dTmdbPopover = null;
+    dTmdbKeyInput = null;
+
+    const searchForm = drawerBody.querySelector("#tl-search-form");
+    searchForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (dSearchInput) drawerState.query = dSearchInput.value;
+      drawerState.limit = DRAWER_PAGE_SIZE;
+      if (dSearchClear) dSearchClear.hidden = !drawerState.query;
+      saveState();
+      triggerRefresh({ resetScroll: true });
+      dSearchInput?.blur();
+    });
 
     dGridWrap?.addEventListener("scroll", () => {
       drawerState.scrollTop = dGridWrap.scrollTop;
@@ -1389,25 +1393,6 @@ export function createTierListController({
       if (dSearchInput) dSearchInput.value = "";
       dSearchClear.hidden = true;
       saveState();
-      triggerRefresh({ resetScroll: true });
-    });
-
-    dTmdbBtn?.addEventListener("click", () => {
-      tmdbPopoverOpen = !tmdbPopoverOpen;
-      if (dTmdbPopover) dTmdbPopover.hidden = !tmdbPopoverOpen;
-    });
-
-    drawerBody.querySelector("[data-tl-save-tmdb]")?.addEventListener("click", () => {
-      const key = (dTmdbKeyInput?.value || "").trim();
-      setTmdbKey(key);
-      tmdbPopoverOpen = false;
-      if (dTmdbPopover) dTmdbPopover.hidden = true;
-      if (key) {
-        showToast("TMDB live movie library connected!");
-      } else {
-        drawerState.tmdbResults = [];
-        showToast("Switched back to built-in movie archive");
-      }
       triggerRefresh({ resetScroll: true });
     });
 
@@ -1571,6 +1556,43 @@ export function createTierListController({
     if (drag?.active) e.preventDefault();
   }
 
+  let autoScrollRaf = 0;
+
+  function stepAutoScroll() {
+    if (!drag || !drag.active) {
+      autoScrollRaf = 0;
+      return;
+    }
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const edge = Math.min(96, vh * 0.14);
+    const maxSpeed = 16;
+    let dy = 0;
+    if (drag.lastY < edge) {
+      const ratio = 1 - Math.max(0, drag.lastY) / edge;
+      dy = -Math.ceil(ratio * maxSpeed);
+    } else if (drag.lastY > vh - edge) {
+      const ratio = 1 - Math.max(0, vh - drag.lastY) / edge;
+      dy = Math.ceil(ratio * maxSpeed);
+    }
+    if (dy !== 0) {
+      window.scrollBy(0, dy);
+      updateHoverPreview(drag.lastX, drag.lastY);
+    }
+    autoScrollRaf = requestAnimationFrame(stepAutoScroll);
+  }
+
+  function startAutoScroll() {
+    if (autoScrollRaf) return;
+    autoScrollRaf = requestAnimationFrame(stepAutoScroll);
+  }
+
+  function stopAutoScroll() {
+    if (autoScrollRaf) {
+      cancelAnimationFrame(autoScrollRaf);
+      autoScrollRaf = 0;
+    }
+  }
+
   function activateDrag() {
     if (!drag || drag.active) return;
     clearTimeout(holdTimer);
@@ -1600,6 +1622,7 @@ export function createTierListController({
     }
     document.body.classList.add("tl-is-dragging");
     updateHoverPreview(drag.lastX, drag.lastY);
+    startAutoScroll();
   }
 
   function findTierItemsAtPoint(x, y) {
@@ -1754,6 +1777,7 @@ export function createTierListController({
   }
 
   function cleanupDragDOM(d) {
+    stopAutoScroll();
     d?.ghostEl?.remove();
     d?.previewEl?.remove();
     d?.sourceEl?.classList.remove("tl-dragging-origin");
