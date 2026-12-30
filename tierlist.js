@@ -555,7 +555,7 @@ export function createTierListController({
     loadPromise = (async () => {
       // 1. Prefer dedicated general movie database if present
       try {
-        const mvRes = await fetch("./movies-data.json?v=20261229g");
+        const mvRes = await fetch("./movies-data.json?v=20261229k");
         if (mvRes.ok) {
           const mvData = await mvRes.json();
           if (Array.isArray(mvData?.movies) && mvData.movies.length > 0) {
