@@ -1,4 +1,5 @@
 const STORAGE_KEY = "popexplorer_movie_tierlist_v1";
+const SAVED_LISTS_KEY = "popexplorer_saved_tierlists_v1";
 const TMDB_KEY_STORAGE = "awarddb_api_key";
 const TMDB_IMG_BASE = "https://image.tmdb.org/t/p/w185";
 const DRAWER_PAGE_SIZE = 150;
@@ -803,6 +804,300 @@ export function createTierListController({
     dlg.showModal();
   }
 
+  // ---- Save / Load Named Tier Lists (+ JSON Export / Import) ----
+  let savesDialog = null;
+
+  function loadSavedLists() {
+    try {
+      const raw = localStorage.getItem(SAVED_LISTS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function persistSavedLists(lists) {
+    try {
+      localStorage.setItem(SAVED_LISTS_KEY, JSON.stringify(lists));
+    } catch {
+      showToast("Storage full — try deleting an old saved list.");
+    }
+  }
+
+  function cloneTiers(tiers) {
+    return (tiers || []).map((t) => ({
+      id: t.id || genId("tier"),
+      label: String(t.label ?? ""),
+      color: t.color || "#94a3b8",
+      items: Array.isArray(t.items)
+        ? t.items.filter((it) => it && it.title).map((it) => ({ ...it }))
+        : [],
+    }));
+  }
+
+  function formatSavedDate(ts) {
+    if (!ts) return "";
+    try {
+      return new Date(ts).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function applyLoadedList(data) {
+    if (!data || !Array.isArray(data.tiers) || !data.tiers.length) return false;
+    tlState.title = String(data.title || "Untitled Tier List");
+    tlState.tiers = cloneTiers(data.tiers);
+    openSettingsTierId = null;
+    editingTierId = null;
+    drawerState.targetTierId = "";
+    saveState();
+    renderBoard();
+    renderSummary();
+    if (drawerMounted) {
+      updateDrawerTargetBanner();
+      refreshDrawerBadges();
+    }
+    return true;
+  }
+
+  function exportListJson() {
+    const payload = {
+      app: "PopExplorer",
+      version: 1,
+      title: tlState.title || "My Movie Tier List",
+      exportedAt: new Date().toISOString(),
+      tiers: cloneTiers(tlState.tiers),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    downloadBlob(blob, `${slugify(tlState.title)}.json`);
+    showToast("Exported tier list JSON!");
+  }
+
+  function triggerImportJson() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ""));
+          if (!parsed || !Array.isArray(parsed.tiers) || !parsed.tiers.length) {
+            showToast("Invalid tier list JSON file.");
+            return;
+          }
+          if (totalPlacedCount() > 0) {
+            const ok = window.confirm(`Replace the current board with "${parsed.title || "Imported List"}"?`);
+            if (!ok) return;
+          }
+          applyLoadedList(parsed);
+          renderSavesModalContent();
+          showToast(`Imported "${tlState.title}"`);
+        } catch {
+          showToast("Could not read JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    });
+    input.click();
+  }
+
+  function ensureSavesDialog() {
+    if (savesDialog) return savesDialog;
+    savesDialog = document.createElement("dialog");
+    savesDialog.className = "sheet tl-saves-dialog";
+    savesDialog.innerHTML = `<div class="sheet-card tl-saves-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="tl-saves-body"></div>
+    </div>`;
+
+    savesDialog.addEventListener("click", (e) => {
+      if (e.target === savesDialog || e.target.closest("[data-tl-saves-close]")) {
+        savesDialog.close();
+        return;
+      }
+
+      if (e.target.closest("[data-tl-save-new]")) {
+        const nameInp = savesDialog.querySelector("#tl-save-name-input");
+        const title = (nameInp?.value || tlState.title || "My Movie Tier List").trim();
+        if (!title) return;
+        tlState.title = title;
+        saveState();
+        const lists = loadSavedLists();
+        lists.unshift({
+          id: genId("list"),
+          title,
+          tiers: cloneTiers(tlState.tiers),
+          movieCount: totalPlacedCount(),
+          savedAt: Date.now(),
+        });
+        persistSavedLists(lists);
+        renderSummary();
+        renderBoard();
+        renderSavesModalContent();
+        showToast(`Saved "${title}"`);
+        return;
+      }
+
+      const loadBtn = e.target.closest("[data-tl-load-id]");
+      if (loadBtn) {
+        const target = loadSavedLists().find((l) => l.id === loadBtn.dataset.tlLoadId);
+        if (!target) return;
+        applyLoadedList(target);
+        savesDialog.close();
+        showToast(`Loaded "${target.title}"`);
+        return;
+      }
+
+      const updateBtn = e.target.closest("[data-tl-overwrite-id]");
+      if (updateBtn) {
+        const lists = loadSavedLists();
+        const idx = lists.findIndex((l) => l.id === updateBtn.dataset.tlOverwriteId);
+        if (idx === -1) return;
+        const ok = window.confirm(`Overwrite saved list "${lists[idx].title}" with your current board?`);
+        if (!ok) return;
+        lists[idx] = {
+          ...lists[idx],
+          title: tlState.title.trim() || lists[idx].title,
+          tiers: cloneTiers(tlState.tiers),
+          movieCount: totalPlacedCount(),
+          savedAt: Date.now(),
+        };
+        persistSavedLists(lists);
+        renderSavesModalContent();
+        showToast(`Updated "${lists[idx].title}"`);
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-tl-delete-save-id]");
+      if (delBtn) {
+        const lists = loadSavedLists();
+        const target = lists.find((l) => l.id === delBtn.dataset.tlDeleteSaveId);
+        if (!target) return;
+        const ok = window.confirm(`Delete saved list "${target.title}"?`);
+        if (!ok) return;
+        persistSavedLists(lists.filter((l) => l.id !== target.id));
+        renderSavesModalContent();
+        showToast(`Deleted "${target.title}"`);
+        return;
+      }
+
+      if (e.target.closest("[data-tl-export-json]")) {
+        exportListJson();
+        return;
+      }
+
+      if (e.target.closest("[data-tl-import-json]")) {
+        triggerImportJson();
+        return;
+      }
+
+      if (e.target.closest("[data-tl-new-blank]")) {
+        const count = totalPlacedCount();
+        if (count > 0) {
+          const ok = window.confirm(`Start a new blank list? Any unsaved changes to your current ${count} movie${count === 1 ? "" : "s"} will be cleared.`);
+          if (!ok) return;
+        }
+        tlState.title = "New Movie Tier List";
+        tlState.tiers = DEFAULT_TIERS.map((t) => ({ ...t, items: [] }));
+        openSettingsTierId = null;
+        editingTierId = null;
+        drawerState.targetTierId = "";
+        saveState();
+        renderBoard();
+        renderSummary();
+        if (drawerMounted) {
+          updateDrawerTargetBanner();
+          refreshDrawerBadges();
+        }
+        savesDialog.close();
+        showToast("Started a new blank tier list");
+      }
+    });
+
+    savesDialog.addEventListener("submit", (e) => {
+      if (e.target.id === "tl-save-form") {
+        e.preventDefault();
+        savesDialog.querySelector("[data-tl-save-new]")?.click();
+      }
+    });
+
+    document.body.appendChild(savesDialog);
+    return savesDialog;
+  }
+
+  function renderSavesModalContent() {
+    if (!savesDialog) return;
+    const body = savesDialog.querySelector(".tl-saves-body");
+    const lists = loadSavedLists();
+
+    const itemsHtml = lists.length
+      ? lists
+          .map((l) => {
+            const swatchHtml = (l.tiers || [])
+              .slice(0, 8)
+              .map((t) => `<span class="tl-save-swatch" style="background:${esc(t.color || "#94a3b8")}"></span>`)
+              .join("");
+            const mCount = typeof l.movieCount === "number"
+              ? l.movieCount
+              : (l.tiers || []).reduce((s, t) => s + (t.items?.length || 0), 0);
+            const tCount = (l.tiers || []).length;
+            const dateStr = formatSavedDate(l.savedAt);
+            const meta = [`${mCount} movie${mCount === 1 ? "" : "s"}`, `${tCount} tiers`, dateStr].filter(Boolean).join(" • ");
+            return `<div class="tl-save-item">
+              <div class="tl-save-item-main">
+                <div class="tl-save-swatches" aria-hidden="true">${swatchHtml}</div>
+                <div class="tl-save-meta">
+                  <div class="tl-save-title">${esc(l.title || "Untitled")}</div>
+                  <div class="tl-save-sub">${esc(meta)}</div>
+                </div>
+              </div>
+              <div class="tl-save-actions">
+                <button type="button" class="tl-save-action-btn tl-save-load-btn" data-tl-load-id="${esc(l.id)}">Load</button>
+                <button type="button" class="tl-save-action-btn" data-tl-overwrite-id="${esc(l.id)}" title="Overwrite with current board">Update</button>
+                <button type="button" class="tl-setting-trash tl-save-del-btn" data-tl-delete-save-id="${esc(l.id)}" aria-label="Delete ${esc(l.title)}" title="Delete">${SVG_TRASH}</button>
+              </div>
+            </div>`;
+          })
+          .join("")
+      : `<div class="tl-saves-empty">No saved tier lists yet. Save your current board above to keep multiple rankings!</div>`;
+
+    body.innerHTML = `
+      <div class="tl-saves-header">
+        <h3 class="tl-saves-heading">Saved Tier Lists</h3>
+        <button type="button" class="drawer-close-btn" data-tl-saves-close>Close</button>
+      </div>
+
+      <form id="tl-save-form" class="tl-save-current-row">
+        <input id="tl-save-name-input" class="tl-save-name-input" type="text" value="${esc(tlState.title || "My Movie Tier List")}" placeholder="Name this tier list…" maxlength="80" aria-label="Name for saved tier list" />
+        <button type="submit" class="trivia-nav-btn tl-action-btn tl-primary-btn" data-tl-save-new>Save List</button>
+      </form>
+
+      <div class="tl-saves-list">${itemsHtml}</div>
+
+      <div class="tl-saves-footer">
+        <button type="button" class="tl-save-action-btn" data-tl-export-json>↓ Export .json</button>
+        <button type="button" class="tl-save-action-btn" data-tl-import-json>↑ Import .json</button>
+        <button type="button" class="tl-save-action-btn tl-new-blank-btn" data-tl-new-blank>＋ New Blank</button>
+      </div>
+    `;
+  }
+
+  function openSavesModal() {
+    const dlg = ensureSavesDialog();
+    renderSavesModalContent();
+    dlg.showModal();
+  }
+
   // ---- Summary & Board Rendering ----
   function renderSummary() {
     if (summaryEl) summaryEl.textContent = tlState.title || "My Movie Tier List";
@@ -882,6 +1177,7 @@ export function createTierListController({
           </div>
           <div class="tl-top-actions">
             <button type="button" class="trivia-nav-btn tl-action-btn" data-tl-open-browse>＋ Add Movies</button>
+            <button type="button" class="trivia-nav-btn tl-action-btn" data-tl-open-saves>Save / Load</button>
             <button type="button" class="trivia-nav-btn tl-action-btn tl-primary-btn" data-tl-save-img>↓ Save Image</button>
             <button type="button" class="trivia-nav-btn tl-action-btn" data-tl-share-img>↗ Share</button>
           </div>
@@ -2071,6 +2367,11 @@ export function createTierListController({
 
     if (e.target.closest("[data-tl-open-browse]")) {
       if (onOpenDrawer) onOpenDrawer();
+      return;
+    }
+
+    if (e.target.closest("[data-tl-open-saves]")) {
+      openSavesModal();
       return;
     }
 
